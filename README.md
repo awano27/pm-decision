@@ -115,6 +115,7 @@ Git がない場合は [GitHub の Code → Download ZIP](https://github.com/awa
 - `python --version` で確認します。必要なら [Python](https://www.python.org/downloads/) を導入し、PowerShell を開き直してください。導入に制限がある場合は [管理された PC での導入](docs/managed-environments.md) を参照してください。
 - Windows では `try.cmd` でも試せます。ほかの `.cmd` には外部接続や送信を伴うものがあります。
 - `pip install git+https://github.com/awano27/pm-decision` または `uv tool install git+https://github.com/awano27/pm-decision` で導入した場合は `kimeru try` を実行します。
+- 版と commit は `python -m kimeru --version`（`kimeru 1.4.0 (abc1234)` の 1 行）で確かめられます。
 - 体験の記録は `out/try` に残ります。処理中のネットワーク接続と子プロセス起動を遮断し、一時フォルダは終了時に削除します。[隔離の設計](docs/design.md#7-体験モードpython--m-kimeru-tryの隔離) · [検証記録](docs/try-verification.md)
 
 </details>

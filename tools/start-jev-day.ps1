@@ -7,7 +7,7 @@ param(
     [ValidateSet('kev-4b', 'kev-0.8b')][string]$KevModel = '',
     [ValidateRange(1, 1800)][int]$KevWaitSec = 600
 )
-$generic = Join-Path $PSScriptRoot 'start-kimeru-day.ps1'
+$generic = [IO.Path]::Combine($PSScriptRoot, 'start-kimeru-day.ps1')
 if ($MyInvocation.InvocationName -eq '.') { . $generic; return }
 & $generic @PSBoundParameters
 exit $LASTEXITCODE

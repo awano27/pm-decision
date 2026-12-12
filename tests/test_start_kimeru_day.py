@@ -399,52 +399,42 @@ class TestBundledUpdate(PowerShellFixture):
 
 
 class TestLauncherProcess(PowerShellFixture):
-    def test_cmd_forwards_arguments_and_python_script_exit_code(self):
-        wrapper = self.base / "cmd launcher folder"
+    def check_forwarding(self, entry, *, model=""):
+        wrapper = self.base / ("launcher folder " + Path(entry).stem)
         (wrapper / "tools").mkdir(parents=True)
         shutil.copy2(LAUNCHER, wrapper / LAUNCHER.name)
-        result_file = wrapper / "received.json"
+        if entry != LAUNCHER.name:
+            shutil.copy2(ROOT / entry, wrapper / entry)
+        # These real entry points bypass run_ps. Avoid cmdlet discovery in a fresh
+        # Windows profile: ConvertTo-Json and Set-Content can scan machine-wide modules.
         (wrapper / "tools" / SCRIPT.name).write_text(
-            "param([double]$Hours, [switch]$DisableExistingTasks)\n"
-            "@{hours=$Hours;disable=[bool]$DisableExistingTasks} | ConvertTo-Json | "
-            "Set-Content -Encoding UTF8 -LiteralPath " + ps_string(result_file) + "\nexit 37\n",
+            "param([double]$Hours, [switch]$DisableExistingTasks, [string]$KevModel)\n"
+            '[Console]::WriteLine("$Hours|$([bool]$DisableExistingTasks)|$KevModel")\n'
+            "exit 37\n",
             encoding="utf-8-sig",
         )
+        if entry.endswith(".cmd"):
+            command = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", str(wrapper / entry)]
+        else:
+            command = [POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                       "-File", str(wrapper / entry)]
+        command.extend(["-Hours", "1", "-DisableExistingTasks"])
+        if model:
+            command.extend(["-KevModel", model])
         result = subprocess.run(
-            [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", str(wrapper / LAUNCHER.name),
-             "-Hours", "1", "-DisableExistingTasks"],
-            cwd=self.base, env=self.environment(), input="", capture_output=True,
+            command, cwd=self.base, env=self.environment(), input="", capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=20,
         )
         self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result_file.read_text(encoding="utf-8-sig")),
-                         {"hours": 1, "disable": True})
+        self.assertEqual(result.stdout.strip(), f"1|True|{model}")
+
+    def test_cmd_forwards_arguments_and_python_script_exit_code(self):
+        self.check_forwarding(LAUNCHER.name)
 
     def test_legacy_jev_entrypoints_forward_to_the_kev_launcher(self):
         for entry in ("run-jev-today.cmd", "tools/start-jev-day.ps1"):
             with self.subTest(entry=entry):
-                wrapper = self.base / ("legacy " + Path(entry).stem)
-                (wrapper / "tools").mkdir(parents=True)
-                shutil.copy2(ROOT / entry, wrapper / entry)
-                result_file = wrapper / "received.json"
-                (wrapper / "tools" / SCRIPT.name).write_text(
-                    "param([double]$Hours, [switch]$DisableExistingTasks, [string]$KevModel)\n"
-                    "@{hours=$Hours;disable=[bool]$DisableExistingTasks;model=$KevModel} | ConvertTo-Json | "
-                    "Set-Content -Encoding UTF8 -LiteralPath " + ps_string(result_file) + "\nexit 37\n",
-                    encoding="utf-8-sig",
-                )
-                shutil.copy2(LAUNCHER, wrapper / LAUNCHER.name)
-                command = ([os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", str(wrapper / entry)]
-                           if entry.endswith(".cmd") else
-                           [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(wrapper / entry)])
-                result = subprocess.run(
-                    command + ["-Hours", "1", "-DisableExistingTasks", "-KevModel", "kev-0.8b"],
-                    cwd=self.base, env=self.environment(), input="", capture_output=True,
-                    text=True, encoding="utf-8", errors="replace", timeout=20,
-                )
-                self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
-                self.assertEqual(json.loads(result_file.read_text(encoding="utf-8-sig")),
-                                 {"hours": 1, "disable": True, "model": "kev-0.8b"})
+                self.check_forwarding(entry, model="kev-0.8b")
 
 
 class TestRuntimeChecks(PowerShellFixture):

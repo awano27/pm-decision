@@ -3,7 +3,7 @@
 Candidates come from local files only:
   - approvals still pending/held (out/approvals.json) and queue items not yet in approvals
   - plan steps due today / this week from recent decisions (out/decisions.jsonl)
-Ordering: due level first (already judged by Jev inside the plan node), then the
+Ordering: recorded emergencies and overdue items first, then due level and the
 harm of a one-day delay, scored by Jev in ONE call (one score question per item).
 The due label is NOT shown to Jev for the harm question, so it cannot anchor on it.
 """
@@ -12,7 +12,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import autorun, config, events, fsutil, hold, learn, memory
+from . import attention, autorun, config, events, fsutil, hold, learn, memory, plan
 from .backends import judge_name
 
 HARM = ["No real harm", "Minor inconvenience for the team",
@@ -60,9 +60,16 @@ def _subject(rec):
 
 
 def collect(out, now=None, days=2):
-    """Return candidate items: [{key, kind, text, subject, due_level}] (deduped, newest first, capped).
+    """Return all recorded emergencies and up to MAX_ITEMS other deduplicated candidates.
     `text` is for humans; `subject` (no due label) is what Jev sees."""
-    return _candidates(out, now, days)[:MAX_ITEMS]
+    return _shortlist(_candidates(out, now, days))
+
+
+def _shortlist(candidates):
+    """All emergencies bypass the scoring budget. Overdue steps get first choice of ordinary slots."""
+    urgent = [row for row in candidates if row["urgent"]]
+    ordinary = sorted((row for row in candidates if not row["urgent"]), key=lambda row: not row["overdue"])
+    return urgent + ordinary[:MAX_ITEMS]
 
 
 def _candidates(out, now, days=2):
@@ -72,12 +79,14 @@ def _candidates(out, now, days=2):
     since = now - timedelta(days=days)
     items, seen = [], set()
 
-    def add(key, kind, text, subject, due_level, rec=None, sig_text=None):
+    def add(key, kind, text, subject, due_level, rec=None, sig_text=None, overdue=False):
         # `notify` and `severe` are copied from the decision record (what the history keeps); neither reaches Jev
         if key not in seen:
             seen.add(key)
+            urgent = attention.recorded_urgent(rec or {})
             items.append({"key": key, "kind": kind, "text": text, "subject": subject, "sig_text": sig_text or subject, "due_level": due_level,
                           "notify": bool((rec or {}).get("notify")), "severe": bool((rec or {}).get("severe_guard")),
+                          "urgent": urgent, "overdue": overdue,
                           "draft": (rec or {}).get("held_reason") == "draft"
                                    and ((rec or {}).get("ai_suitability") or {}).get("route") != "human"})
 
@@ -129,20 +138,32 @@ def _candidates(out, now, days=2):
         at = rec.get("at")
         today = now.astimezone().date()
         for s in (p or {}).get("steps", []):
+            if s.get("due") == plan.DUE_UNSURE:
+                continue
             if s.get("due_level", 2) <= 1 and s.get("id") not in done:
                 # "今日" was relative to the decision; re-anchor it so yesterday's "today" shows as overdue.
                 due = due_date(at, s["due_level"]) if at else None
                 label, level = (due_label(due, today), 0 if due <= today else 1) if due else (s["due"], s["due_level"])
                 add(f"step:{source_key}:{p['playbook']}:{s['id']}", "step",
-                    f"{p['title']}: {s['title']}（{label}）", f"{p['title']}: {s['title']}", level, rec)
+                    f"{p['title']}: {s['title']}（{label}）", f"{p['title']}: {s['title']}", level, rec,
+                    overdue=due is not None and due < today)
 
     from . import work   # R30: the steps an approved case marked done with 完了 N k (empty at promises=0)
-    for _, item in ap.get("items", {}).items():
+    today = now.astimezone().date()
+    for n, item in learn.cases(ap.get("items", {})).items():
         record = item.get("record") or {}
         key = item.get("key") or f"{record.get('graph')}:{record.get('event_id')}:{record.get('node')}"
         progress = item.get("work") if isinstance(item.get("work"), dict) else {}
         if item.get("status") == "approved" and progress.get("state") != "done":
-            add_plan(record, key, work.done_steps(item))
+            explicit = work._day(progress.get("due"))
+            if explicit or attention.recorded_urgent(record):
+                # A deliberate postponement replaces the plan's estimated dates.
+                label = f"（{due_label(explicit, today)}）" if explicit else ""
+                text = f"承認済み #{n}: {work._next_action(record)}"
+                add(f"work:{n}", "work", text + label, "Approved work", int(bool(explicit and explicit > today)),
+                    record, overdue=bool(explicit and explicit < today))
+            else:
+                add_plan(record, key, work.done_steps(item))
 
     for rec in reversed(decisions):
         linked = case_for(rec)
@@ -154,7 +175,13 @@ def _candidates(out, now, days=2):
         at = rec.get("at")
         if at and datetime.fromisoformat(at) < since:
             continue
-        add_plan(rec, rec.get("event_id"))
+        if attention.recorded_urgent(rec):
+            key = f"{rec.get('graph')}:{rec.get('event_id')}:{rec.get('node')}"
+            if f"queue:{key}" not in seen and key not in queued:
+                subject = rec.get("advice") or rec.get("summary") or rec.get("graph")
+                add(f"notice:{key}", "notice", f"通知: {subject}", "Urgent notice", 0, rec)
+        else:
+            add_plan(rec, rec.get("event_id"))
     return items
 
 
@@ -166,6 +193,11 @@ def rank(items, backend, top=None, reuse=None):
         return []
     reuse = reuse or {}
     harm = {i: reuse[_sig(_sig_text(it))] for i, it in enumerate(items) if _sig(_sig_text(it)) in reuse}
+    # Explicit work dates and urgent flags are local facts. They need neither
+    # model scores nor additional disclosure of the user's task description.
+    for i, it in enumerate(items):
+        if it.get("urgent") or it.get("kind") == "work":
+            harm[i] = None
     fresh = [i for i in range(len(items)) if i not in harm]
     if fresh:
         state = {"items": [items[i]["subject"] for i in fresh]}
@@ -175,16 +207,22 @@ def rank(items, backend, top=None, reuse=None):
         ans = backend.ask(state, qs)
         for j, i in enumerate(fresh):
             harm[i] = ans[f"h{j}"]["score"]
-    keyed = [((-it["due_level"], harm[i], -i), it) for i, it in enumerate(items)]  # tie -> newer first
-    keyed.sort(key=lambda t: t[0], reverse=True)
-    ranked = [{**it, "harm": round(k[1], 2), "rank": n} for n, (k, it) in enumerate(keyed, 1)]
-    return ranked if top is None else ranked[:top]
+    def priority(i):
+        it = items[i]
+        return (it.get("urgent", False), it.get("overdue", False), -it["due_level"], harm[i] or 0)
+    order = sorted(range(len(items)), key=priority, reverse=True)
+    ranked = [{**items[i], "harm": round(harm[i], 2) if harm[i] is not None else None, "rank": n}
+              for n, i in enumerate(order, 1)]
+    return ranked if top is None else named(ranked, top)
 
 
 def desk_order(items):
-    """brief_style=desk (R15): a fixed order with no judge call. The severe and the notify rows come first, then the overdue and
-    today's, then this week's, then the rest; each group keeps the order the items were collected in. harm is None (not judged)."""
+    """Fixed order without a judge: emergencies, overdue, notices, today, this week, then the rest."""
     def group(it):
+        if it.get("urgent"):
+            return -2
+        if it.get("overdue"):
+            return -1
         if it["severe"] or it["notify"]:
             return 0
         return 1 if it["due_level"] == 0 else 2 if it["due_level"] == 1 else 3
@@ -198,7 +236,8 @@ def is_desk():
 
 def named(ranked, top=TOP):
     """The items the post names: the first `top` that are not folded (brief_delta=1); all of them are kept in the history."""
-    return [i for i in ranked if not i.get("folded")][:top]
+    visible = [i for i in ranked if not i.get("folded")]
+    return visible[:max(top, sum(bool(i.get("urgent")) for i in visible))]
 
 
 def format_post(ranked, total, pending, date=None, empty_message="対応が必要な項目はありません", drafts=None, unchanged=None,
@@ -226,7 +265,8 @@ def format_post(ranked, total, pending, date=None, empty_message="対応が必�
     if not ranked:
         lines.append(empty_message)
     for i, it in enumerate(ranked, 1):
-        lines.append(f"{i}. {it['text']}")
+        mark = "【緊急】" if it.get("urgent") else ""
+        lines.append(f"{i}. {mark}{it['text']}")
     if total > len(ranked):
         lines.append(f"ほか {total - len(ranked)} 件")
     if unchanged:
@@ -503,7 +543,7 @@ def _mark(ranked, prev):
             continue
         days, same = _run(prev, it["key"], _sig(_sig_text(it)), _band(it["rank"]))
         label = "新" if days == 0 else f"継続 {days + 1} 日目"
-        fold = same + 1 >= FOLD_DAYS and not it["notify"] and not it["severe"]
+        fold = same + 1 >= FOLD_DAYS and not it["notify"] and not it["severe"] and not it.get("urgent")
         if fold:
             folded.append(it["key"][len(APPROVAL_PREFIX):])
         marked.append({**it, "text": f"{it['text']}（{label}）", "folded": fold})
@@ -559,7 +599,7 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
     built (ISO text or datetime): the ADO / Teams / unsure sections count from there instead of the last 24 hours.
     Returns (text, ranked): the text names the first `top` items; `ranked` is every item with its harm and rank (the history)."""
     candidates = _candidates(out, now)
-    items = candidates[:MAX_ITEMS]
+    items = _shortlist(candidates)
     delta = config.value("brief_delta") == "1"
     prev = _previous(out, _day(date, now)) if delta else []
     if is_desk():
@@ -573,6 +613,8 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
     drafts = sum(1 for i in candidates if i["kind"] == "approval" and i["draft"]) if config.value("post_kind_mark") == "1" else None
     from . import work
     unfinished = [row for row in work.list_work(out) if row["state"] != "done"]
+    today = (now or datetime.now()).astimezone().date().isoformat()
+    unfinished.sort(key=lambda row: row.get("due") or "Unknown")
     empty_message = ("実行候補はありません。未完了作業の状況は下記を確認してください"
                      if unfinished else "対応が必要な項目はありません")
     shown = named(ranked, top)
@@ -624,7 +666,8 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
         for row in unfinished[:3]:
             known = [f"{label}: {row[key]}" for label, key in (("担当", "owner"), ("期限", "due"), ("完了条件", "completion_condition"))
                      if row[key] != "Unknown"]
-            text += (f"\n- #{row['case']} {row['next_action']}" + (f"（{row['state']}）" if row["state"] != "Unknown" else "")
+            mark = "【期限超過】" if (row.get("due") or "Unknown") < today else ""
+            text += (f"\n- {mark}#{row['case']} {row['next_action']}" + (f"（{row['state']}）" if row["state"] != "Unknown" else "")
                      + ("　" + " / ".join(known) if known else ""))
         if len(unfinished) > 3:
             text += f"\nほか {len(unfinished) - 3} 件（kimeru work list で全件）"

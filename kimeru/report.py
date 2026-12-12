@@ -493,7 +493,25 @@ def _approvals(out):
     return {"items": {}}
 
 
-def build(out, graphs, title="kimeru 判断レポート", mode=None):
+def _operations(out, hourly_yen):
+    """Keep failures isolated: a broken measurement file must not hide decisions or other panels."""
+    from . import health, impact, overview
+    panels = []
+    for label, render in (("本日のまとめと日報案", overview.evening), ("稼働状況", health.render),
+                          ("横断リスク候補", overview.risks), ("業務効果", impact.html)):
+        try:
+            if render is impact.html:
+                content = render(out, hourly_yen=hourly_yen)
+            else:
+                content = "<pre style='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit'>" + _e(render(out)) + "</pre>"
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            content = "<p>集計に必要な記録を読み取れませんでした。</p>"
+        expanded = " open" if render is overview.evening else ""
+        panels.append(f"<details{expanded}><summary>{label}</summary>{content}</details>")
+    return "<h2>業務の状況</h2>" + "".join(panels)
+
+
+def build(out, graphs, title="kimeru 判断レポート", mode=None, *, hourly_yen=None):
     """The page. mode="try": the page of `kimeru try` (says that the judge is the keyword stub and the texts a script)."""
     out = Path(out)
     SKIPPED.clear()
@@ -535,6 +553,8 @@ def build(out, graphs, title="kimeru 判断レポート", mode=None):
              "kimeru は案を用意して記録するだけで、決めるのも相手へ送るのもあなたです。</p>"]
     if mode == "try":
         parts.append(f"<div class='notice' role='note'><b>体験モード</b>{_e(TRY_NOTICE)}</div>")
+    elif (out / "health.json").exists() or decisions or ap["items"]:
+        parts.append(_operations(out, hourly_yen))
     notice_at = len(parts)   # the note on unreadable records goes here once every file has been read (see the end)
     if not decisions and not ap["items"]:
         parts.append("<p class='empty'>まだ判断の記録がありません。<code>python -m kimeru try</code> で、架空の相談 1 件の記録を作れます。</p>")

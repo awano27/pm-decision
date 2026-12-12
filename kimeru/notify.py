@@ -537,8 +537,8 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     draft_only = _draft_mark(rec)   # R12: 下書き: in the first line; the number "[kimeru #N]" stays where the reader looks for it
     from . import promises   # R31 (promises=1): a reply that answers an ask-back #M is marked after the number on the first line; "" otherwise
     answer = promises.answer_mark(rec)
-    attn = rec.get("attn")
-    urgent = "【緊急】" if rec.get("severe_guard") or (isinstance(attn, dict) and attn.get("urgent") is True) else ""
+    from .attention import recorded_urgent
+    urgent = "【緊急】" if recorded_urgent(rec) else ""
     lines = [f"[kimeru #{n}] {answer + ' ' if answer else ''}{'下書き: ' if draft_only else ''}{update}{urgent}{_who(rec)}{_others(rec)}{held_mark}{resurfaced}{named}"]
     if rec.get("ai_suitability"):
         from .ai_suitability import summary
@@ -622,7 +622,7 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     return "\n".join(lines)
 
 
-def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None):
+def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None, out=None):
     """The full text of an item ("[kimeru 詳細 #N]", the answer to `詳細 N`). `full` is the full text kept while the item waits
     (fulltext.load): the post then shows it and the earlier messages. `precedent` (R16, memory.history): the lines of
     「これまでの経緯」, shown above the reply line; None or empty (memory=0) adds nothing. `promise` (R18, promises.detail_lines): the
@@ -653,22 +653,28 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         else:
             effects.append("記録のみ")
     revision = rec.get("revision", 1)
-    lines = [f"[kimeru 詳細 #{n}] 判断が必要（{rec.get('graph')}）{_others(rec)} / 改訂 {revision}",
-             f"判断: {advice}", "次の一手: " + (next_action or no_memo),
-             "不足情報: " + (" / ".join(str(v) for v in missing) if missing else ("メモに記載なし" if memo else no_memo)),
-             "OK の効果: " + ("; ".join(dict.fromkeys(effects)) if effects else "記録のみ"),
-             f"{ev} #{rec.get('event_id')}"] + ado_lines(rec)
+    from . import guidance
+    assessed = bool(rec.get("ai_suitability"))
+    lines = [f"[kimeru 詳細 #{n}] 判断が必要（{rec.get('graph')}）{_others(rec)} / 改訂 {revision}"]
+    if assessed:
+        lines.extend(guidance.review_lines(rec))
+    else:
+        lines.extend([f"判断: {advice}", "次の一手: " + (next_action or no_memo)])
+    if out is not None:
+        reminder = guidance.reminder(out, rec)
+        if reminder:
+            lines.append(reminder)
+    lines.extend(["不足情報: " + (" / ".join(str(v) for v in missing) if missing else ("メモに記載なし" if memo else no_memo)),
+                  "OK の効果: " + ("; ".join(dict.fromkeys(effects)) if effects else "記録のみ"),
+                  f"{ev} #{rec.get('event_id')}"] + ado_lines(rec))
     why = _why(rec)   # R11: under the header, when post_reason=1
-    lines[1:1] = _rules(rec, full) + ([why] if why else [])   # R25: the words a rule read come first, then R11's question
-    if rec.get("ai_suitability"):
-        from .ai_suitability import summary
-        lines.insert(1, summary(rec["ai_suitability"]))
+    pos = 2 if assessed else 1
+    lines[pos:pos] = _rules(rec, full) + ([why] if why else [])   # R25: the words a rule read come first, then R11's question
     rf = rec.get("read_full") or {}
     if rf.get("state") == "preview_only":
         lines.append("⚠ プレビューだけで判断しました（" + str(rf.get("why", ""))[:100] + "）。元のメッセージを Teams で確認してください")
     if rf.get("note"):   # the chat that was open could not be put back (also when nothing could be read)
         lines.append("⚠ " + rf["note"])
-    assessed = bool(rec.get("ai_suitability"))
     if rec.get("advice") and not assessed:  # already shown in 判断
         lines.append(f"内容: {rec['advice']}")
     if rec.get("actions"):
@@ -691,10 +697,13 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         lines.append("最初のメッセージ: " + str(first)[:120])
     for f in (rec.get("followups") or [])[-3:]:
         lines.append("続きのメッセージ: " + str(f.get("text", ""))[:120])
-    if memo and (not assessed or memo.get("summary") or memo.get("options") or rec.get("memo_unverified")):
+    show_summary = memo.get("summary")
+    if assessed and show_summary and f"推奨案: {show_summary}" in lines:
+        show_summary = None
+    if memo and (not assessed or show_summary or memo.get("options") or rec.get("memo_unverified")):
         lines.append(f"{writer_mod.writer_label(rec)} のメモ:")
-        if memo.get("summary"):
-            lines.append(f"・要点: {memo['summary']}")
+        if show_summary:
+            lines.append(f"・要点: {show_summary}")
         if memo.get("missing") and not assessed:
             lines.append("・足りない情報: " + " / ".join(memo["missing"]))
         if memo.get("options"):
@@ -2375,7 +2384,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
                 redo_done.add(num)
                 from . import fulltext
                 detail_full = fulltext.load(out, it["key"])
-                text = format_detail(int(num), it["record"], detail_full, precedent=history_of(num, it),
+                text = format_detail(int(num), it["record"], detail_full, out=out, precedent=history_of(num, it),
                                      promise=promise_of(num, it), similar=similar_of(num, it, detail_full))
                 if real and labels.enabled():   # the question the route was unsure of, numbered: kept for `違う N k`
                     text = labels.attach(it, int(num), text)

@@ -1,4 +1,4 @@
-"""Offline integration coverage for Jev suitability, persistence, and approval gates."""
+"""Offline integration coverage for Jev/Kev suitability, persistence, and approval gates."""
 try:
     from . import isolate  # noqa: F401
 except ImportError:
@@ -15,8 +15,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from kimeru import cli, config, events, graph, notify, writer
-from kimeru.backends import JevBackend, ReplayBackend
+from kimeru import ai_suitability, cli, config, events, graph, notify, writer
+from kimeru.backends import JevBackend, KevBackend, ReplayBackend
 
 
 ASSESSMENT_IDS = {"ai_suitability", "ai_suitability_reason"}
@@ -37,13 +37,18 @@ class _Response:
 
 
 class _Transport:
-    """Exercises the real Jev serializer and answer parser without any network."""
-    def __init__(self, levels=(2,), reason=None, fail_assessment=False):
+    """Exercises the shared serializer and answer parser without any network."""
+    def __init__(self, levels=(2,), reason=None, fail_assessment=False, confidence=0.95,
+                 reason_confidence=0.95, invalid_assessment=False):
         self.levels = list(levels)
         self.reason = reason
         self.fail_assessment = fail_assessment
+        self.confidence = confidence
+        self.reason_confidence = reason_confidence
+        self.invalid_assessment = invalid_assessment
         self.requests = []
         self.assessments = []
+        self.details = []
 
     def __call__(self, request, timeout):
         body = json.loads(request.data)
@@ -53,17 +58,25 @@ class _Transport:
             return _Response({"classify": {"type": "noul", "noul": 0.95}})
         if set(questions) == {"item_type"}:
             return _Response({"item_type": {"type": "choice", "choice": "decision", "confidence": 0.3}})
-        if set(questions) != ASSESSMENT_IDS:
+        if set(questions) not in ({"ai_context"}, ASSESSMENT_IDS):
             raise AssertionError(f"unexpected question ids: {sorted(questions)}")
-        self.assessments.append(body)
+        if set(questions) == {"ai_context"}:
+            self.assessments.append(body)
+        else:
+            self.details.append(body)
         if self.fail_assessment:
             raise urllib.error.HTTPError(request.full_url, 503, "synthetic unavailable", {},
                                          io.BytesIO(b"SYNTHETIC_PRIVATE_DIAGNOSTIC"))
+        if self.invalid_assessment:
+            return _Response({})
         level = self.levels[min(len(self.assessments) - 1, len(self.levels) - 1)]
+        if set(questions) == {"ai_context"}:
+            return _Response({"ai_context": {"type": "choice", "choice": "needs_context" if level <= 3 else "sufficient",
+                                               "confidence": self.confidence}})
         reason = self.reason or ("missing_local_context" if level <= 3 else "general_knowledge")
         return _Response({
-            "ai_suitability": {"type": "choice", "choice": str(level), "confidence": 0.95},
-            "ai_suitability_reason": {"type": "choice", "choice": reason, "confidence": 0.95},
+            "ai_suitability": {"type": "choice", "choice": str(level), "confidence": self.confidence},
+            "ai_suitability_reason": {"type": "choice", "choice": reason, "confidence": self.reason_confidence},
         })
 
 
@@ -85,6 +98,12 @@ class _Bridge:
 
 
 class TestSuitabilityWorkflow(unittest.TestCase):
+    transport_target = "kimeru.backends._urlopen"
+
+    def make_backend(self):
+        return JevBackend(model="synthetic-jev", key_env="KIMERU_TEST_UNUSED_API_KEY",
+                          key_required=False, retries=1, api="https://example.invalid/v1")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -110,11 +129,10 @@ class TestSuitabilityWorkflow(unittest.TestCase):
             },
         }
         graph.validate(self.g)
-        self.backend = JevBackend(model="synthetic-jev", key_env="KIMERU_TEST_UNUSED_API_KEY",
-                                  key_required=False, retries=1, api="https://example.invalid/v1")
+        self.backend = self.make_backend()
 
     def process(self, transport, *, event=None, draft_writer=None, reader=None, now=None):
-        with mock.patch("kimeru.backends._urlopen", side_effect=transport), \
+        with mock.patch(self.transport_target, side_effect=transport), \
                 mock.patch("kimeru.writer.get_writer", return_value=None):
             return cli.process(event or self.event, {self.g["event"]: [self.g]}, self.backend, self.out,
                                playbooks={}, writer=draft_writer, reader=reader, now=now)[0]
@@ -201,20 +219,24 @@ class TestSuitabilityWorkflow(unittest.TestCase):
         self.assertEqual(self.register_pending(result)["status"], "pending")
         self.assertNotIn("SYNTHETIC_PRIVATE_DIAGNOSTIC", json.dumps(self.rows("queue.jsonl")))
 
-    def test_real_jev_transport_batches_assessment_and_excludes_hidden_event_fields(self):
+    def test_backend_transport_orders_context_then_details_and_excludes_hidden_event_fields(self):
         event = {**self.event, "raw": {"secret": "RAW_PRIVATE"}, "thread": ["THREAD_PRIVATE"],
                  "origin": {"org": "ORIGIN_PRIVATE"}, "rev": 42, "chat_title": "TITLE_PRIVATE"}
         transport = _Transport(levels=(5,))
         result = self.process(transport, event=event)
-        self.assertEqual(len(transport.requests), 2, "classification plus one assessment request")
+        self.assertEqual(len(transport.requests), 3, "classification, context gate, then bounded level and reason")
         [assessment] = transport.assessments
-        self.assertEqual(set(assessment["questions"]), ASSESSMENT_IDS)
-        self.assertEqual(set(assessment["questions"]["ai_suitability"]["criteria"]), {"1", "2", "3", "4", "5"})
+        [detail] = transport.details
+        self.assertEqual(assessment["questions"], ai_suitability.CONTEXT_QUESTIONS)
+        self.assertEqual(detail["questions"], ai_suitability.DETAIL_QUESTIONS["sufficient"])
+        self.assertEqual(set(detail["questions"]["ai_suitability"]["criteria"]), {"4", "5"})
+        self.assertEqual(detail["state"], assessment["state"])
         self.assertEqual(assessment["state"]["text"], event["text"])
         for field in ("raw", "thread", "origin", "rev", "chat_title"):
             self.assertNotIn(field, assessment["state"])
         self.assertNotIn("PRIVATE", json.dumps(transport.requests))
-        self.assertEqual(result["judge"]["name"], "Jev")
+        self.assertEqual(result["judge"]["name"], self.backend.NAME)
+        self.assertTrue(all(body["model"] == self.backend.model for body in transport.requests))
         self.assertEqual(result["ai_suitability"]["level"], 5)
 
     def test_full_text_reassesses_available_facts_before_final_result(self):
@@ -302,7 +324,8 @@ class TestSuitabilityWorkflow(unittest.TestCase):
         }}
         graph.validate(self.g)
         rule = {"id": "A1", "graph": "minutes-followup", "node": "check_line", "phrase": phrase,
-                "adopted_at": (now - timedelta(days=1)).isoformat(), "uses": 0, "active": True, "judge": "Jev"}
+                "adopted_at": (now - timedelta(days=1)).isoformat(), "uses": 0, "active": True,
+                "judge": self.backend.NAME}
         rules_path = self.out / "learned_rules.json"
         rules_path.write_text(json.dumps({"rules": [rule]}, ensure_ascii=False), encoding="utf-8")
         event = {"kind": "meeting.item", "id": "unsure-local", "meeting": "定例会議", "item": phrase + "。来週の会議で扱う"}
@@ -323,7 +346,7 @@ class TestSuitabilityWorkflow(unittest.TestCase):
         self.assertFalse(allowed["needs_human"])
         self.assertEqual(json.loads(rules_path.read_text(encoding="utf-8"))["rules"][0]["uses"], 1)
 
-    def test_legacy_preview_cache_cannot_bypass_current_jev_assessment(self):
+    def test_legacy_preview_cache_cannot_bypass_current_assessment(self):
         self.g["nodes"]["reply"]["notify"] = True
         for previous_judge in ("Jev", "Kev"):
             with self.subTest(previous_judge=previous_judge):
@@ -340,6 +363,80 @@ class TestSuitabilityWorkflow(unittest.TestCase):
                 self.assertEqual(result["ai_suitability"]["route"], "human")
                 self.assertEqual(result["outcome"], "advise")
                 self.assertEqual(result["executed"], [])
+
+    def test_v1_preview_cache_is_reassessed_but_current_cache_is_reused(self):
+        for version in (None, 1, ai_suitability.ASSESSMENT_VERSION):
+            with self.subTest(version=version):
+                event = {**self.event, "id": f"versioned-{version}"}
+                cached = self.process(_Transport(levels=(5,)), event=event)
+                if version is None:
+                    cached["ai_suitability"].pop("assessment_version")
+                else:
+                    cached["ai_suitability"]["assessment_version"] = version
+                key = f"{self.g['name']}@{cli._graph_version(self.g)}:{event['kind']}:{event['id']}"
+                cli._PreviewJudgments(self.out).put(key, copy.deepcopy(cached))
+                transport = _Transport(levels=(2,))
+                with mock.patch("kimeru.fulltext.deepen", return_value=(event, {"state": "preview_only", "why": "synthetic"})):
+                    result = self.process(transport, event=event, reader=object())
+                current = version == ai_suitability.ASSESSMENT_VERSION
+                self.assertEqual(len(transport.assessments), 0 if current else 1)
+                self.assertEqual(result["ai_suitability"]["level"], 5 if current else 2)
+                self.assertEqual(result["ai_suitability"]["assessment_version"], ai_suitability.ASSESSMENT_VERSION)
+
+
+class TestKevSuitabilityWorkflow(TestSuitabilityWorkflow):
+    transport_target = "kimeru.backends._DIRECT.open"
+
+    def make_backend(self):
+        with mock.patch.dict(os.environ, {"KIMERU_KEV_URL": "http://127.0.0.1:8009/v1"}), \
+                mock.patch("kimeru.backends.kev_key_from_file", return_value=""):
+            return KevBackend(model="synthetic-kev", retries=1)
+
+    def process(self, transport, **kwargs):
+        def local_transport(request, timeout):
+            self.assertEqual(request.full_url, "http://127.0.0.1:8009/v1/systemone")
+            return transport(request, timeout)
+
+        with mock.patch("kimeru.backends._REMOTE.open", side_effect=AssertionError("Jev/cloud call forbidden")) as remote:
+            result = super().process(local_transport, **kwargs)
+        remote.assert_not_called()
+        return result
+
+    def test_local_kev_routes_every_level_at_four(self):
+        for level in range(1, 6):
+            with self.subTest(level=level):
+                transport = _Transport(levels=(level,))
+                result = self.process(transport, event={**self.event, "id": f"local-level-{level}"})
+                self.assertEqual(result["ai_suitability"]["level"], level)
+                self.assertEqual(result["ai_suitability"]["route"], "human" if level <= 3 else "ai")
+                self.assertEqual(result["outcome"], "advise" if level <= 3 else "decide")
+                self.assertEqual(len(transport.assessments), 1)
+                if level <= 3:
+                    self.assertEqual(result["executed"], [])
+                else:
+                    self.assertEqual([action["status"] for action in result["executed"]], ["planned"])
+
+    def test_local_kev_keeps_the_fixed_confidence_boundary(self):
+        self.backend.profile = {**self.backend.profile, "conf_scale": 0.01, "noul_scale": 0.01}
+        for index, (confidence, reason_confidence, expected) in enumerate(
+                ((0.70, 0.70, "ai"), (0.6999, 0.99, "human"), (0.99, 0.6999, "ai"))):
+            with self.subTest(confidence=confidence, reason_confidence=reason_confidence):
+                transport = _Transport(levels=(4,), reason="supplied_evidence", confidence=confidence,
+                                       reason_confidence=reason_confidence)
+                result = self.process(transport, event={**self.event, "id": f"local-confidence-{index}"})
+                self.assertEqual(result["ai_suitability"]["route"], expected)
+                if expected == "human":
+                    self.assertEqual(result["ai_suitability"]["reason_code"], "low_confidence")
+                    self.assertEqual(result["executed"], [])
+
+    def test_local_kev_malformed_assessment_holds_without_cloud_fallback(self):
+        transport = _Transport(invalid_assessment=True)
+        with mock.patch("kimeru.actions.execute", side_effect=AssertionError("invalid assessment must hold action")):
+            result = self.process(transport)
+        self.assertEqual(result["ai_suitability"]["reason_code"], "invalid_answer")
+        self.assertEqual(result["ai_suitability"]["route"], "human")
+        self.assertEqual(result["executed"], [])
+        self.assertEqual(len(transport.assessments), 1)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Jev human handoffs keep the original urgency through real daily notification routing.
+"""Jev/Kev human handoffs keep original urgency through real daily notification routing.
 
 The graphs, queue, and notification policies are real; judgment, Teams, toast, and
 push are local fakes. All settings and state are isolated from the user's machine.
@@ -33,10 +33,13 @@ class FakeJev(StubBackend):
         self.unavailable = unavailable
 
     def ask(self, state, questions):
-        if "ai_suitability" not in questions:
+        if not {"ai_context", "ai_suitability"}.intersection(questions):
             return super().ask(state, questions)
         if self.unavailable:
             raise BackendUnavailable("synthetic offline failure")
+        if "ai_context" in questions:
+            return {"ai_context": {"choice": "needs_context" if self.level <= 3 else "sufficient",
+                                   "confidence": self.confidence}}
         return {
             "ai_suitability": {"choice": str(self.level), "confidence": self.confidence},
             "ai_suitability_reason": {
@@ -46,10 +49,16 @@ class FakeJev(StubBackend):
         }
 
 
+class FakeKev(FakeJev):
+    NAME = "Kev"
+
+
 class TestSuitabilityAttention(Cycles):
+    backend_factory = FakeJev
+
     def setUp(self):
         super().setUp()
-        self.backend = FakeJev()
+        self.backend = self.backend_factory()
         self.quiet = False
 
     def cycle(self, h, m=0):
@@ -134,14 +143,14 @@ class TestSuitabilityAttention(Cycles):
 
     def test_low_confidence_handoff_keeps_the_today_notification(self):
         self.morning_sitting_already_announced()
-        self.backend = FakeJev(level=5, confidence=0.69)
+        self.backend = self.backend_factory(level=5, confidence=0.69)
         report = self.request(TODAY_REQUEST)
         self.assertEqual(self.item(2)["record"]["ai_suitability"]["reason_code"], "low_confidence")
         self.assert_announced_now(report, 2)
 
     def test_unavailable_assessment_still_announces_the_today_request_during_quiet(self):
         self.begin_quiet()
-        self.backend = FakeJev(unavailable=True)
+        self.backend = self.backend_factory(unavailable=True)
         report = self.request(TODAY_REQUEST)
         self.assertEqual(self.item(1)["record"]["ai_suitability"]["status"], "unavailable")
         self.assert_announced_now(report, 1)
@@ -166,7 +175,7 @@ class TestSuitabilityAttention(Cycles):
 
     def test_high_suitability_preserves_the_existing_automatic_notice(self):
         self.morning_sitting_already_announced()
-        self.backend = FakeJev(level=5)
+        self.backend = self.backend_factory(level=5)
         report = self.request(TODAY_REQUEST)
         result = self.latest_decision()
         self.assertEqual(result["node"], "decision_today")
@@ -177,7 +186,7 @@ class TestSuitabilityAttention(Cycles):
         self.assertEqual(report["push"], {"webhook": "sent"})
         self.assertEqual(len(self.sent), 1)
 
-    def test_non_jev_keeps_the_original_notice_path(self):
+    def test_unsupported_judge_keeps_the_original_notice_path(self):
         self.morning_sitting_already_announced()
         self.backend = StubBackend()
         report = self.request(TODAY_REQUEST)
@@ -194,6 +203,10 @@ class TestSuitabilityAttention(Cycles):
         report = self.request("本番が落ちています")
         self.assertEqual(self.item(1)["record"]["node"], "incident_bug")
         self.assert_announced_now(report, 1)
+
+
+class TestKevSuitabilityAttention(TestSuitabilityAttention):
+    backend_factory = FakeKev
 
 
 if __name__ == "__main__":

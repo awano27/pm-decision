@@ -300,7 +300,7 @@ def status_guard(res, event, out, now=None):
 
 
 # --- R31 (promises=1): the answer to an approved ask-back (`聞き返し N`, then `OK N`). The wait is item.waiting = {chat_id, since} in
-# approvals.json (written at the approval and ended by a collect that holds the lock); the answer is decisions.jsonl's answers_case.
+# approvals.json (opened on confirmed send and ended by a collect that holds the lock); the answer is decisions.jsonl's answers_case.
 # The judgment never reads the wait: answer_for only annotates the record after the judgment is made.
 ANSWER_SHOW_DAYS = 1                  # 「返事が来ました」 is shown in the brief of the day the answer came and of this many days after it
 ANSWER_LINE = "返事が来ました: #{n}"
@@ -347,34 +347,75 @@ def _ask_back_chat(item):
     return None
 
 
-def open_waiting(item, when):
-    """promises=1: an approved ask-back reply waits for the answer of its chat: item.waiting = {chat_id, since} with `since` the approval's
-    time. Any other item gets nothing. The caller (notify's approval step) saves approvals.json. promises=0: nothing."""
-    if not enabled():
+def note_approval(item):
+    """Arm one send confirmation for this revision. An OK alone never starts a wait."""
+    if enabled():
+        item.pop("waiting", None)
+        item.pop("ask_pending_send", None)
+        if _ask_back_chat(item):
+            item["ask_pending_send"] = True
+
+
+def open_waiting(item, when, chat):
+    """Consume the flag once, inside the same approval lock/save as the confirmed send."""
+    if (not item.get("ask_pending_send") or not enabled() or item.get("status") != "approved"
+            or not chat or chat != _ask_back_chat(item)):
         return
-    chat = _ask_back_chat(item)
-    if chat:
-        item["waiting"] = {"chat_id": chat, "since": when.astimezone().isoformat(timespec="seconds")}
+    item["waiting"] = {"chat_id": chat, "since": when.astimezone().isoformat(timespec="seconds")}
+    item.pop("ask_pending_send")
 
 
-def answer_for(out, ev, now=None):
-    """promises=1: the number of the approved ask-back whose answer the new message `ev` is, or None. It is the first message of the
-    wait's chat that is newer than the approval (the message's own time, `now` when it has none) and no answer is recorded yet. Reads
-    approvals.json and the tail of decisions.jsonl; writes nothing (the judgment path never writes approvals.json)."""
+_CLOCK = re.compile(r"(?:本日|今日|明日|明後日)?(?:午前|午後)?(?:[01]?\d|2[0-3])(?:時(?:半|[0-5]?\d分)?|:[0-5]\d)")
+_TIME_WORDS = re.compile(r"予定|見込み|します|です|[がはをにの]")
+
+
+def _answers_question(item, ev):
+    """Only accept explicit choices and a single clock time for the same subject. Unrecognized replies leave the wait open."""
+    from . import fulltext
+    actions = item["record"].get("actions") or []
+    questions = [a.get("text") for a in actions if isinstance(a, dict) and a.get("type") == "teams.reply"
+                 and a.get("variant") == "ask_back"]
+    text = ev.get("text")
+    if len(questions) != 1 or not isinstance(questions[0], str) or not isinstance(text, str) or fulltext.truncated(text):
+        return False
+    question, answer = (unicodedata.normalize("NFKC", s).strip().replace(" ", "") for s in (questions[0], text))
+    question = question.rstrip("?。")
+    answer = answer.rstrip("。!")
+    if re.search(r"[・と]|および", question) or SENTENCE_END.search(question):
+        return False
+    if re.fullmatch(r"(?:[^、,]+の件[、,])?(?:どの案|何案|どちらの案)[^、,]*", question):
+        return bool(re.fullmatch(r"(?:[A-Za-z]|\d+)案(?:です|でお願いします|で進めます)", answer))
+    if not re.search(r"何時|いつ|時刻|予定|見込み", question):
+        return False
+    # Discard only the time and known grammatical parts. Keep additional topics, negations and uncertainty
+    # so e.g. 復旧会議 at 15:00, or 復旧できません, cannot answer a question about 復旧 at 15:00.
+    body, count = _CLOCK.subn("", answer)
+    topic = _TIME_WORDS.sub("", re.sub(r"何時|いつ|時刻|教えてください|教えていただけますか|か$", "", question))
+    return count == 1 and len(topic) >= 2 and topic == _TIME_WORDS.sub("", body)
+
+
+def answer_for(out, ev, now=None, *, arrival=None):
+    """Return the unique unanswered ask-back matching this later message. Never use processing time as evidence
+    of when the other person replied. For Teams UI, accept a clock label verified by pull.arrival_of()."""
     if not enabled() or ev.get("kind") != "teams.chat" or not ev.get("chat_id"):
+        return None
+    when = _stamp(ev.get("ts"))
+    if when is None and arrival and arrival.get("arrival_source") == "label":
+        when = _stamp(arrival.get("arrived_at"))
+    if when is None:
         return None
     data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
     items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), dict) else {}
     chat = ev["chat_id"]
-    open_ = [(_stamp(it["waiting"].get("since")), int(n)) for n, it in _waits(items)
-             if it.get("status") == "approved" and it["waiting"].get("chat_id") == chat and _stamp(it["waiting"].get("since"))]
+    open_ = [(int(n), it) for n, it in _waits(items)
+             if it.get("status") == "approved" and (it.get("work") or {}).get("state") != "done"
+             and it["waiting"].get("chat_id") == chat
+             and (since := _stamp(it["waiting"].get("since"))) and when > since and _ask_back_chat(it) == chat]
     if not open_:
         return None
-    when = _stamp(ev.get("ts")) or (now if now is not None else datetime.now(timezone.utc))
-    when = when if when.tzinfo else when.astimezone()
     answered = {_answer_no(r) for r in memory._tail_rows(Path(out) / "decisions.jsonl") if _chat_of_row(r) == chat}
-    due = [(since, n) for since, n in open_ if when > since and n not in answered]
-    return max(due)[1] if due else None
+    matches = [n for n, it in open_ if n not in answered and _answers_question(it, ev)]
+    return matches[0] if len(matches) == 1 else None
 
 
 def close_waiting(out, items):
@@ -404,12 +445,17 @@ def answer_mark(rec):
 
 
 def answer_lines(out, now=None):
-    """promises=1: 「返事が来ました: #3」 for each answer the judge decided by itself (no notice, not sent to the PM), on the day it came and
-    ANSWER_SHOW_DAYS after it. Read only: the tail of decisions.jsonl. [] when there is none."""
+    """Open ask-backs by number, then recent answers that did not already go to the PM."""
     today = (now or datetime.now(timezone.utc)).astimezone().date()
+    data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
+    items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), dict) else {}
+    waiting = {int(n): it["waiting"].get("chat_id") for n, it in _waits(items)
+               if it.get("status") == "approved" and (it.get("work") or {}).get("state") != "done"}
     lines = []
     for rec in memory._tail_rows(Path(out) / "decisions.jsonl"):
         n = _answer_no(rec)
+        if n in waiting and _chat_of_row(rec) == waiting[n]:
+            del waiting[n]
         if n is None or rec.get("needs_human") or rec.get("notify"):
             continue
         at = _stamp(rec.get("at"))
@@ -417,4 +463,8 @@ def answer_lines(out, now=None):
             continue
         if ANSWER_LINE.format(n=n) not in lines:
             lines.append(ANSWER_LINE.format(n=n))
+    if waiting:
+        cases = "、".join(f"#{n}" for n in sorted(waiting)[:SHOW_MAX])
+        more = f" ほか {len(waiting) - SHOW_MAX} 件" if len(waiting) > SHOW_MAX else ""
+        lines.insert(0, f"聞き返しの回答待ち {len(waiting)} 件（{cases}{more}）")
     return lines

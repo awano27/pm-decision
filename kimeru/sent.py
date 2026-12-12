@@ -200,6 +200,14 @@ def awaiting(data, item, when):
     if not enabled():
         return False
     when = _aware(when)
+    # List previews cannot prove that this exact question went out. Accept a manual
+    # confirmation before a nudge and after an unrelated sighting, within the watch window.
+    if item.get("ask_pending_send") and CONFIRMED not in item and item.get("status") == "approved":
+        from . import promises
+        base = item.get(BASE)
+        approved = _parse(base.get("approved_at")) if isinstance(base, dict) else None
+        if approved and promises.enabled() and approved <= when <= approved + timedelta(days=days()):
+            return True
     if NUDGED in item:
         return _open(item, when) is not None
     return nudge_due(item, when) and data.get(NUDGE_DAY) != _day(when)

@@ -179,6 +179,42 @@ class TestDefaultIsUnchanged(Base):
                                                    "author": "山田", "mentions_me": False, "text": "明日の件、判断できますか"})
 
 
+class TestAskBackDelivery(Base):
+    def ask(self, result):
+        os.environ["KIMERU_PROMISES"] = "1"
+        self.enable()
+        self.add_reply()
+        ap = notify.Approvals(self.out)
+        ap.data["items"]["1"]["record"]["actions"][0]["variant"] = "ask_back"
+        ap.save()
+        bridge = self.post_it()
+        bridge.result = result
+        self.reply(bridge, "OK 1")
+        self.assertNotIn("waiting", self.item())
+        self.reply(bridge, "送る 1")
+        return bridge
+
+    def test_success_opens_one_wait_for_frozen_chat(self):
+        bridge = self.ask("done")
+        wait = self.item()["waiting"]
+        self.assertEqual(wait["chat_id"], PEER)
+        self.assertEqual(datetime.fromisoformat(wait["since"]), datetime.fromisoformat(self.item()["exec"]["0"]["at"]))
+        self.reply(bridge, "送る 1")
+        self.assertEqual(self.item()["waiting"], wait)
+        self.assertEqual(len(bridge.sent), 1)
+
+    def test_uncertain_delivery_requires_confirmation(self):
+        bridge = self.ask("unknown")
+        self.assertNotIn("waiting", self.item())
+        self.reply(bridge, "済 1")
+        self.assertEqual(self.item()["waiting"]["chat_id"], PEER)
+        self.assertEqual(len(bridge.sent), 1)
+
+    def test_failed_delivery_never_opens_wait(self):
+        self.ask("failed")
+        self.assertNotIn("waiting", self.item())
+
+
 class TestSendOnce(Base):
     def test_a_one_to_one_reply_is_sent_once_after_the_send_word_and_never_again(self):
         self.enable()

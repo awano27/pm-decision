@@ -62,6 +62,11 @@ def _subject(rec):
 def collect(out, now=None, days=2):
     """Return candidate items: [{key, kind, text, subject, due_level}] (deduped, newest first, capped).
     `text` is for humans; `subject` (no due label) is what Jev sees."""
+    return _candidates(out, now, days)[:MAX_ITEMS]
+
+
+def _candidates(out, now, days=2):
+    """Collect once; the ranking cap must not hide waiting cases from the overview."""
     out = Path(out)
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=days)
@@ -73,7 +78,8 @@ def collect(out, now=None, days=2):
             seen.add(key)
             items.append({"key": key, "kind": kind, "text": text, "subject": subject, "sig_text": sig_text or subject, "due_level": due_level,
                           "notify": bool((rec or {}).get("notify")), "severe": bool((rec or {}).get("severe_guard")),
-                          "draft": (rec or {}).get("held_reason") == "draft"})   # R12: waits only for a writer's draft
+                          "draft": (rec or {}).get("held_reason") == "draft"
+                                   and ((rec or {}).get("ai_suitability") or {}).get("route") != "human"})
 
     ap = json.loads((out / "approvals.json").read_text(encoding="utf-8")) if (out / "approvals.json").exists() else {"items": {}}
     queued = set()
@@ -149,7 +155,7 @@ def collect(out, now=None, days=2):
         if at and datetime.fromisoformat(at) < since:
             continue
         add_plan(rec, rec.get("event_id"))
-    return items[:MAX_ITEMS]
+    return items
 
 
 def rank(items, backend, top=None, reuse=None):
@@ -195,11 +201,28 @@ def named(ranked, top=TOP):
     return [i for i in ranked if not i.get("folded")][:top]
 
 
-def format_post(ranked, total, pending, date=None, empty_message="対応が必要な項目はありません", drafts=None, unchanged=None):
+def format_post(ranked, total, pending, date=None, empty_message="対応が必要な項目はありません", drafts=None, unchanged=None,
+                open_work=0, unknown_work=0):
     """drafts (R12, post_kind_mark=1): how many of the `pending` waiting items only need their draft checked; None (the default) keeps
     the one count. unchanged (R15, brief_delta=1): the numbers of the folded rows, named by number; None or empty adds no line."""
     date = date or datetime.now().strftime("%Y-%m-%d")
     lines = [f"[kimeru brief {date}] 今日の進め方"]
+    # Move the existing reply hint up when there is a breakdown to show. Keep simple days compact.
+    waiting = (f"確認待ち {pending} 件" if drafts is None else f"判断が必要 {pending - drafts} / 下書きの確認 {drafts}")
+    commands = "OK 番号 / NG 番号 / 詳細 番号"
+    reply = f"{waiting}（{commands} で返信）" if pending else ""
+    show_counts = drafts is not None or pending > MAX_ITEMS
+    if open_work or (show_counts and unknown_work):
+        counts = [waiting] if pending else []
+        if open_work:
+            counts.append(f"承認済み・未完了 {open_work} 件")
+        if unknown_work:
+            counts.append(f"進捗未記録 {unknown_work} 件")
+        lines.append(" / ".join(counts))
+        reply = f"確認待ちへの返信は {commands}" if pending else ""
+    elif show_counts and reply:
+        lines.append(reply)
+        reply = ""
     if not ranked:
         lines.append(empty_message)
     for i, it in enumerate(ranked, 1):
@@ -208,10 +231,8 @@ def format_post(ranked, total, pending, date=None, empty_message="対応が必�
         lines.append(f"ほか {total - len(ranked)} 件")
     if unchanged:
         lines.append(f"変わらず {len(unchanged)} 件（{', '.join('#' + n for n in unchanged)}）")
-    if pending and drafts is None:
-        lines.append(f"確認待ち {pending} 件（OK 番号 / NG 番号 / 詳細 番号 で返信）")
-    elif pending:
-        lines.append(f"判断が必要 {pending - drafts} / 下書きの確認 {drafts}（OK 番号 / NG 番号 / 詳細 番号 で返信）")
+    if reply:
+        lines.append(reply)
     return "\n".join(lines)
 
 
@@ -537,7 +558,8 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
     """now: aware datetime for the collection window; date: "YYYY-MM-DD" shown in the header; since: when the last brief was
     built (ISO text or datetime): the ADO / Teams / unsure sections count from there instead of the last 24 hours.
     Returns (text, ranked): the text names the first `top` items; `ranked` is every item with its harm and rank (the history)."""
-    items = collect(out, now=now)
+    candidates = _candidates(out, now)
+    items = candidates[:MAX_ITEMS]
     delta = config.value("brief_delta") == "1"
     prev = _previous(out, _day(date, now)) if delta else []
     if is_desk():
@@ -547,16 +569,19 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
     folded = []
     if delta:
         ranked, folded = _mark(ranked, prev)
-    pending = sum(1 for i in items if i["kind"] == "approval")
-    drafts = sum(1 for i in items if i["kind"] == "approval" and i["draft"]) if config.value("post_kind_mark") == "1" else None
+    pending = sum(1 for i in candidates if i["kind"] == "approval")
+    drafts = sum(1 for i in candidates if i["kind"] == "approval" and i["draft"]) if config.value("post_kind_mark") == "1" else None
     from . import work
     unfinished = [row for row in work.list_work(out) if row["state"] != "done"]
     empty_message = ("実行候補はありません。未完了作業の状況は下記を確認してください"
                      if unfinished else "対応が必要な項目はありません")
     shown = named(ranked, top)
     if folded and not shown:
-        empty_message = "前回から変わった件はありません"
-    text = format_post(shown, len(items) - len(folded), pending, date, empty_message, drafts=drafts, unchanged=folded)
+        empty_message = ("順位付けした案件に変化はありません" if len(candidates) > MAX_ITEMS
+                         else "前回から変わった件はありません")
+    unknown = sum(row["state"] == "Unknown" for row in unfinished)
+    text = format_post(shown, len(candidates) - len(folded), pending, date, empty_message, drafts=drafts, unchanged=folded,
+                       open_work=len(unfinished) - unknown, unknown_work=unknown)
     if delta:   # the two lines under the header: the replies and the closed rows since the last brief
         head, *rest = text.split("\n", 1)
         text = "\n".join([head, *_summary(out, prev, now, since)] + rest)
@@ -584,9 +609,9 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
         section = promises.brief_section(out, now=now)
         if section:
             text += "\n" + section
-        answered = promises.answer_lines(out, now=now)   # R31: the answers to an ask-back that the judge decided by itself (none at 0)
-        if answered:
-            text += "\n" + "\n".join(answered)
+        replies = promises.answer_lines(out, now=now)
+        if replies:
+            text += "\n" + "\n".join(replies)
     from . import owed   # R29: the 返事を待っている人 section (sent_watch=1 only; nothing is read at 0)
     if owed.enabled():
         section = owed.brief_section(out, now=now)

@@ -1,4 +1,4 @@
-"""Offline regressions for Jev's evidence-based AI/human decision boundary."""
+"""Offline regressions for the supported judges' AI/human decision boundary."""
 try:
     from . import isolate  # noqa: F401
 except ImportError:
@@ -25,8 +25,10 @@ class FakeJev(ReplayBackend):
     NAME = "Jev"
 
     def __init__(self, level=5, confidence=0.95, reason="general_knowledge", reason_confidence=0.95,
-                 answers=None):
+                 answers=None, context=None, context_confidence=0.95):
         super().__init__({
+            "ai_context": {"choice": context or ("needs_context" if level <= 3 else "sufficient"),
+                           "confidence": context_confidence},
             "ai_suitability": {"choice": str(level), "confidence": confidence},
             "ai_suitability_reason": {"choice": reason, "confidence": reason_confidence},
             **(answers or {}),
@@ -36,6 +38,10 @@ class FakeJev(ReplayBackend):
     def ask(self, state, questions):
         self.calls.append((copy.deepcopy(state), copy.deepcopy(questions)))
         return super().ask(state, questions)
+
+
+class FakeKev(FakeJev):
+    NAME = "Kev"
 
 
 def result(**fields):
@@ -54,19 +60,26 @@ class TestSuitabilityAssessment(unittest.TestCase):
                 self.assertIs(type(assessment["level"]), int)
                 self.assertEqual(assessment["route"], "human" if level <= 3 else "ai")
                 self.assertEqual(assessment["status"], "assessed")
-                self.assertEqual(len(backend.calls), 1)
-                self.assertEqual(set(backend.calls[0][1]), {"ai_suitability", "ai_suitability_reason"})
+                self.assertEqual(len(backend.calls), 2)
+                self.assertEqual(set(backend.calls[0][1]), {"ai_context"})
+                self.assertEqual(set(backend.calls[1][1]), {"ai_suitability", "ai_suitability_reason"})
+                self.assertEqual(set(backend.calls[1][1]["ai_suitability"]["criteria"]),
+                                 {"1", "2", "3"} if level <= 3 else {"4", "5"})
+                self.assertEqual(assessment["assessment_version"], ai_suitability.ASSESSMENT_VERSION)
 
-    def test_both_confidences_must_reach_the_fixed_boundary(self):
-        for confidence, reason_confidence, expected in (
-            (0.70, 0.70, "ai"), (0.6999, 0.99, "human"), (0.99, 0.6999, "human"),
+    def test_only_context_confidence_controls_the_fixed_boundary(self):
+        for context_confidence, confidence, reason_confidence, expected in (
+            (0.70, 0.70, 0.70, "ai"), (0.6999, 0.99, 0.99, "human"),
+            (0.99, 0.01, 0.99, "ai"), (0.99, 0.99, 0.01, "ai"),
         ):
             with self.subTest(confidence=confidence, reason_confidence=reason_confidence):
-                backend = FakeJev(4, confidence, reason_confidence=reason_confidence)
+                backend = FakeJev(4, confidence, reason_confidence=reason_confidence,
+                                  context_confidence=context_confidence)
                 backend.profile = {"name": "jev", "conf_scale": 0.1, "noul_scale": 0.1}
                 assessment = ai_suitability.assess({}, backend)
                 self.assertEqual(assessment["level"], 4)
                 self.assertEqual(assessment["route"], expected)
+                self.assertEqual(assessment["context_confidence"], context_confidence)
                 if expected == "human":
                     self.assertEqual(assessment["reason_code"], "low_confidence")
 
@@ -84,6 +97,40 @@ class TestSuitabilityAssessment(unittest.TestCase):
             FakeJev(4, reason="supplied_evidence"),
         )
         self.assertEqual((assessment["level"], assessment["route"]), (4, "ai"))
+
+    def test_second_stage_cannot_escape_the_first_stage_branch(self):
+        for context, level in (("needs_context", 5), ("sufficient", 2)):
+            with self.subTest(context=context):
+                assessment = ai_suitability.assess({}, FakeJev(level, context=context))
+                self.assertEqual((assessment["status"], assessment["route"]), ("unavailable", "human"))
+                self.assertEqual(assessment["reason_code"], "invalid_answer")
+                self.assertEqual(assessment["context_choice"], context)
+
+    def test_needs_context_cannot_be_reversed_by_a_general_knowledge_reason(self):
+        assessment = ai_suitability.assess({}, FakeJev(3, reason="general_knowledge"))
+        self.assertEqual(assessment["route"], "human")
+        self.assertEqual(assessment["reason"], ai_suitability.LEVEL_REASONS[3])
+
+    def test_first_stage_failure_stops_before_detail_and_second_stage_failure_retains_context(self):
+        for stage in (1, 2):
+            for error in (BackendUnavailable("PRIVATE"), BackendAnswerError("PRIVATE")):
+                with self.subTest(stage=stage, error=type(error).__name__):
+                    backend = FakeKev()
+                    effects = [error] if stage == 1 else [{"ai_context": backend.answers["ai_context"]}, error]
+                    with mock.patch.object(backend, "ask", side_effect=effects) as ask:
+                        assessment = ai_suitability.assess({}, backend)
+                    self.assertEqual(ask.call_count, stage)
+                    self.assertEqual((assessment["status"], assessment["route"]), ("unavailable", "human"))
+                    self.assertEqual(assessment["context_choice"], None if stage == 1 else "sufficient")
+                    self.assertNotIn("PRIVATE", str(assessment))
+
+    def test_both_stages_receive_the_same_source_evidence(self):
+        state = {"kind": "teams.chat", "text": "Use the supplied rule only.", "id": "context-only"}
+        original = copy.deepcopy(state)
+        backend = FakeKev()
+        ai_suitability.assess(state, backend)
+        self.assertEqual([call[0] for call in backend.calls], [original, original])
+        self.assertEqual(state, original)
 
     def test_missing_and_malformed_answers_fail_closed(self):
         valid = FakeJev().answers
@@ -103,6 +150,11 @@ class TestSuitabilityAssessment(unittest.TestCase):
             invalid.append({**valid, "ai_suitability": answer})
         invalid.append({**valid, "ai_suitability_reason": {"choice": "unknown", "confidence": 1}})
         invalid.append({**valid, "ai_suitability_reason": {"choice": "general_knowledge", "confidence": float("nan")}})
+        for context in ({"choice": "unknown", "confidence": .99},
+                        {"choice": "sufficient", "confidence": True},
+                        {"choice": "sufficient", "confidence": float("nan")},
+                        {"choice": "sufficient"}):
+            invalid.append({**valid, "ai_context": context})
         for answers in invalid:
             with self.subTest(answers=answers):
                 backend = FakeJev()
@@ -165,21 +217,19 @@ class TestSuitabilityHandoff(unittest.TestCase):
         for key, value in original.items():
             self.assertEqual(record[key], value)
 
-    def test_jev_is_recognized_inside_meter_wrappers(self):
-        backend = FakeJev(2)
-        wrapped = cli.Meter(cli.Meter(backend))
-        record = ai_suitability.apply(result(), {}, wrapped)
-        self.assertTrue(record["needs_human"])
-        self.assertEqual((wrapped.calls, wrapped.questions), (1, 2))
+    def test_supported_judges_are_recognized_inside_meter_wrappers(self):
+        for factory in (FakeJev, FakeKev):
+            with self.subTest(judge=factory.NAME):
+                wrapped = cli.Meter(cli.Meter(factory(2)))
+                record = ai_suitability.apply(result(), {}, wrapped)
+                self.assertTrue(record["needs_human"])
+                self.assertEqual((wrapped.calls, wrapped.questions), (2, 3))
 
     def test_other_backends_do_not_gain_a_new_call_or_result_field(self):
-        class FakeKev(FakeJev):
-            NAME = "Kev"
-
         class FakeClm(FakeJev):
             NAME = "CLM"
 
-        for backend in (StubBackend(), ReplayBackend({}), FakeKev(), FakeClm()):
+        for backend in (StubBackend(), ReplayBackend({}), FakeClm()):
             with self.subTest(backend=type(backend).__name__):
                 record = result()
                 original = copy.deepcopy(record)
@@ -190,11 +240,11 @@ class TestSuitabilityHandoff(unittest.TestCase):
     def test_only_pure_log_only_outcomes_skip_the_extra_assessment(self):
         for overrides, expected_calls in (
             ({"actions": [{"type": "log.only"}]}, 0),
-            ({"actions": [{"type": "log.only"}], "notify": True}, 1),
-            ({"actions": [{"type": "log.only"}], "needs_human": True}, 1),
-            ({"actions": [{"type": "log.only"}], "review_required": True}, 1),
-            ({"actions": [{"type": "log.only"}], "outcome": "advise"}, 1),
-            ({"actions": []}, 1),
+            ({"actions": [{"type": "log.only"}], "notify": True}, 2),
+            ({"actions": [{"type": "log.only"}], "needs_human": True}, 2),
+            ({"actions": [{"type": "log.only"}], "review_required": True}, 2),
+            ({"actions": [{"type": "log.only"}], "outcome": "advise"}, 2),
+            ({"actions": []}, 2),
         ):
             with self.subTest(overrides=overrides):
                 backend = FakeJev()
@@ -257,7 +307,7 @@ class TestSuitabilityGraphIntegration(unittest.TestCase):
         self.assertEqual(record["node"], "set_p1_critical")
         self.assertEqual(record["outcome"], "advise")
         self.assertTrue(record["review_required"])
-        self.assertEqual(len(backend.calls), 1)
+        self.assertEqual(len(backend.calls), 2)
         self.assertTrue(all("ai_suitability" not in step["node"] for step in record["path"]))
 
     def test_actual_decision_receives_sanitized_source_state_only(self):

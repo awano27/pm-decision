@@ -573,7 +573,7 @@ def run(g, event, backend, state=None, playbooks=None, batch=None, split_asks=No
 
     batch=True asks every judge question of the graph in ONE call the first time a question is needed (after the rules
     have had their say: a route decided by rules alone asks no graph questions). The plan questions are not part of it: they
-    depend on the chosen playbook. Jev additionally assesses AI suitability at every substantive terminal, including one
+    depend on the chosen playbook. Jev and Kev assess AI suitability at every substantive terminal, including one
     reached by rules alone; pure log-only results skip it. The final action is the one a question-by-question walk reaches,
     provided the backend answers each question independently of the others.
 

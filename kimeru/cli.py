@@ -538,8 +538,9 @@ def process(payload, graphs, backend, out, playbooks=None, writer=None, dedup=Fa
             else:
                 res = pend.get(key) if pend else None                 # a preview judged in an earlier cycle: continue from the reading
                 if (res is not None and ai_suitability.requires_assessment(res, meter)
-                        and not res.get("ai_suitability")):
-                    res = None  # older previews must pass the current Jev evidence gate before continuing
+                        and (not isinstance(res.get("ai_suitability"), dict)
+                             or res["ai_suitability"].get("assessment_version") != ai_suitability.ASSESSMENT_VERSION)):
+                    res = None  # older previews must pass the current evidence gate before continuing
                 if res is None:
                     res = _judge(g, ev, meter, playbooks, context, out=out, now=now, batch=batch)
                 if can_read and _ends_at_pm(res, writer):              # a decision that ends at the PM: look at the whole chat
@@ -578,7 +579,7 @@ def process(payload, graphs, backend, out, playbooks=None, writer=None, dedup=Fa
                 res["prefilter"] = {"rule": sieve["rule"], "applied": sieve["applied"]}
             if context is not None:   # R22: the record keeps how many earlier messages the judge was given, never their text
                 res["context_used"] = {"earlier": len(context["earlier"])}
-            answer = promises.answer_for(out, ev, now)   # R31 (promises=1): the first message of a chat with an open ask-back is its answer; read only, the judgment stays
+            answer = promises.answer_for(out, ev, now, arrival=arrival)   # R31: annotate relevant answers after judgment
             if answer is not None:
                 res["answers_case"] = answer
             if linking.enabled():   # R19 (link_related=1): the record's link and dup_of; the judge and the writer never see it

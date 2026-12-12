@@ -110,10 +110,16 @@ class TestTheDefaultIsTheEventAlone(unittest.TestCase):
             spy = SpyKev()
             [res] = run(spy, out, teams_event())
             self.assertTrue(spy.calls)
+            assessment_calls = 0
             for state, questions in spy.calls:
                 self.assertEqual(state, EVENT_STATE)
-                for qid, q in questions.items():
-                    self.assertEqual(q, TEAMS["nodes"][qid]["question"])
+                if {"ai_context", "ai_suitability"}.intersection(questions):
+                    self.assertIn(questions, [ai_suitability.CONTEXT_QUESTIONS, *ai_suitability.DETAIL_QUESTIONS.values()])
+                    assessment_calls += 1
+                else:
+                    for qid, q in questions.items():
+                        self.assertEqual(q, TEAMS["nodes"][qid]["question"])
+            self.assertEqual(assessment_calls, 2)
             self.assertNotIn("context_used", res)
 
     def test_a_setting_of_0_writes_no_context_field_into_the_record(self):
@@ -153,15 +159,15 @@ class TestWhoGetsTheEarlierMessages(unittest.TestCase):
                 assessment_calls = 0
                 for state, questions in judge.calls:
                     self.assertEqual(state, EVENT_STATE)
-                    if set(questions) & set(ai_suitability.QUESTIONS):
+                    if {"ai_context", "ai_suitability"}.intersection(questions):
                         self.assertIs(judge, jev)
-                        self.assertEqual(questions, ai_suitability.QUESTIONS)
+                        self.assertIn(questions, [ai_suitability.CONTEXT_QUESTIONS, *ai_suitability.DETAIL_QUESTIONS.values()])
                         assessment_calls += 1
                     else:
                         for qid, q in questions.items():
                             self.assertIn(qid, TEAMS["nodes"])
                             self.assertEqual(q, TEAMS["nodes"][qid]["question"])
-                self.assertEqual(assessment_calls, 1 if judge is jev else 0)
+                self.assertEqual(assessment_calls, 2 if judge is jev else 0)
 
     def test_a_kev_at_a_remote_address_gets_the_event_alone_even_when_allowed_to_be_remote(self):
         with tempfile.TemporaryDirectory() as d, settings(judge_context="1", kev_url="http://10.20.30.40:8009/v1",

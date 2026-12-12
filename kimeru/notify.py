@@ -482,6 +482,38 @@ def _others(rec):
     return f" （ほかに依頼 {n - 1} 件）" if n >= 2 else ""
 
 
+def _review_focus(n, rec, why):
+    """One check for the reviewer. The recorded handoff always outranks the numeric level."""
+    assessment = rec.get("ai_suitability") or {}
+    level = assessment.get("level")
+    memo = rec.get("memo") or {}
+    if assessment.get("route") == "human":
+        reason = assessment.get("reason_code")
+        if reason == "human_authority":
+            return "誰の同意が必要か、決定権が誰にあるかを確認"
+        if reason == "unclear_request":
+            return "何を決めてほしいのか依頼者に確認"
+        if reason in ("truncated_input", "low_confidence") or level not in (1, 2, 3):
+            return "元の依頼を読み、対応方針を自分で判断"
+        if level == 3:
+            count = len(memo.get("options") or [])
+            if count >= 2:
+                return f"「詳細 {n}」で {count} 案を比較し、方針を選択"
+            return "候補ごとの影響を比べて方針を判断"
+        missing = [str(v) for v in memo.get("missing") or [] if str(v).strip()]
+        if missing and not why:  # _why_post already includes the missing material when present
+            if config.value("post_reason") == "1":
+                return _clip(" / ".join(missing), 60)
+            return f"「詳細 {n}」で不足情報 {len(missing)} 件を確認"
+        return "現場の事情を把握している担当者に確認" if level == 1 else "不足している条件を依頼者に確認"
+    if assessment.get("route") == "ai":
+        if level == 4:
+            return "提案の前提を依頼内容と照合"
+        if level == 5:
+            return f"承認前に「詳細 {n}」で OK の効果を確認"
+    return ""
+
+
 def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, related=None):
     """The short approval post "[kimeru #N]". Everything else (the source text, the memo, every draft, the
     revision, the kinds of action) is in the answer to `詳細 N` (format_detail). `full` is not shown here. `marks` (R09, hold.post_marks):
@@ -505,7 +537,9 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     draft_only = _draft_mark(rec)   # R12: 下書き: in the first line; the number "[kimeru #N]" stays where the reader looks for it
     from . import promises   # R31 (promises=1): a reply that answers an ask-back #M is marked after the number on the first line; "" otherwise
     answer = promises.answer_mark(rec)
-    lines = [f"[kimeru #{n}] {answer + ' ' if answer else ''}{'下書き: ' if draft_only else ''}{update}{_who(rec)}{_others(rec)}{held_mark}{resurfaced}{named}"]
+    attn = rec.get("attn")
+    urgent = "【緊急】" if rec.get("severe_guard") or (isinstance(attn, dict) and attn.get("urgent") is True) else ""
+    lines = [f"[kimeru #{n}] {answer + ' ' if answer else ''}{'下書き: ' if draft_only else ''}{update}{urgent}{_who(rec)}{_others(rec)}{held_mark}{resurfaced}{named}"]
     if rec.get("ai_suitability"):
         from .ai_suitability import summary
         lines.append(summary(rec["ai_suitability"]))
@@ -523,6 +557,9 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     why = _why_post(rec)   # R11 / T7: one line more, after the arrow line (it replaces nothing)
     if why:
         lines.append(why)
+    focus = _review_focus(n, rec, why)
+    if focus:
+        lines.append("確認点: " + focus)
     if rec.get("first_message"):   # R08: the newest message of a continued item, one line after the proposal (30 characters)
         newest = _clip((rec.get("event") or {}).get("text"), 30)
         if newest:
@@ -575,6 +612,8 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     if rec.get("copilot_request"):
         lines.append(f"↓ 次の投稿を Copilot に貼り、返った文面を 1 行で「下書き {n} 〈文面〉」と返信")
     reply = f"OK {n} / NG {n}"
+    if rec.get("ai_suitability"):
+        reply += f" / 保留 {n}"
     if drafts:
         reply += f" / 修正 {n} <点>"
     if any(a.get("ask_back") for a in drafts):
@@ -629,7 +668,8 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         lines.append("⚠ プレビューだけで判断しました（" + str(rf.get("why", ""))[:100] + "）。元のメッセージを Teams で確認してください")
     if rf.get("note"):   # the chat that was open could not be put back (also when nothing could be read)
         lines.append("⚠ " + rf["note"])
-    if rec.get("advice"):
+    assessed = bool(rec.get("ai_suitability"))
+    if rec.get("advice") and not assessed:  # already shown in 判断
         lines.append(f"内容: {rec['advice']}")
     if rec.get("actions"):
         lines.append("承認の対象: " + ", ".join(a.get("type", "?") for a in rec["actions"])
@@ -651,15 +691,18 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         lines.append("最初のメッセージ: " + str(first)[:120])
     for f in (rec.get("followups") or [])[-3:]:
         lines.append("続きのメッセージ: " + str(f.get("text", ""))[:120])
-    if memo:
+    if memo and (not assessed or memo.get("summary") or memo.get("options") or rec.get("memo_unverified")):
         lines.append(f"{writer_mod.writer_label(rec)} のメモ:")
         if memo.get("summary"):
             lines.append(f"・要点: {memo['summary']}")
-        if memo.get("missing"):
+        if memo.get("missing") and not assessed:
             lines.append("・足りない情報: " + " / ".join(memo["missing"]))
         if memo.get("options"):
-            lines.append("・選択肢: " + " / ".join(memo["options"]))
-        if memo.get("next"):
+            if assessed:
+                lines.extend(f"・選択肢 {i}　{option}" for i, option in enumerate(memo["options"], 1))
+            else:
+                lines.append("・選択肢: " + " / ".join(memo["options"]))
+        if memo.get("next") and not assessed:
             lines.append(f"・次の一手: {memo['next']}")
         if rec.get("memo_unverified"):
             lines.append("⚠ メモに、元の材料に無い日付・数値・人名: " + ", ".join(rec["memo_unverified"]))
@@ -2169,6 +2212,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         for num in fresh_sent(read):
             it = ap.data["items"].get(num)
             if it and sent.confirm(it, clock):
+                promises.open_waiting(it, clock, it[sent.BASE].get("chat_id"))
                 changes.append({"id": int(num), "status": "sent_confirmed"})
         sent.nudge(ap.data, post, clock)   # the post is put in the outbox (make_post) and flushed at the end of this step
     if real and send and work.enabled():   # R30: the work replies below a deadline post (before today's post: they are read against the screen as it was)
@@ -2215,13 +2259,13 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         if not memory.enabled():
             return None
         if "idx" not in past:
-            past["idx"] = memory.index(out, ap.data["items"])
+            past["idx"] = memory.index(out, ap.data["items"], now=clock)
         return memory.history(past["idx"], it["record"], num)
 
     def similar_of(num, it, full):   # K07 (memory=1 and recall=1 only): decided items of other chats with overlapping words
         if not memory.enabled():
             return None
-        return memory.similar_lines(out, it["record"], num, text=(full or {}).get("text"))
+        return memory.similar_lines(out, it["record"], num, now=clock, text=(full or {}).get("text"))
 
     def promise_of(num, it):   # R18 (promises=1 only): the chat's open promises in 詳細 N; None at promises=0 (nothing is read)
         from . import promises
@@ -2385,7 +2429,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         learn.on_status(it, new, now)   # R21: a card's own state (OK waits to be adopted; NG keeps the question quiet for 28 days)
         if new == "approved":
             measurement_for(it).setdefault("approval_observed_at", measurement_now())
-            promises.open_waiting(it, clock)   # R31 (promises=1): an approved ask-back reply waits for the answer of its chat (item.waiting); other items get nothing
+            promises.note_approval(it)
             from . import sent   # R14: with sent_watch=1, the list signature of the reply's chat is kept, to see the send later (sent.py)
             if sent.enabled() and not learn.is_card(it):
                 sent.note_approval(it, sent.list_signatures(out), now)

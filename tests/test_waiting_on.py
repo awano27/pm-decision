@@ -1,5 +1,5 @@
-"""R31 (promises=1): an approved ask-back (`聞き返し N` made into the reply, then `OK N`) waits for the answer of its chat. The next new
-message of that chat is the answer: the judge annotates it with answers_case (the judgment itself does not change), a post that goes to
+"""R31 (promises=1): a sent ask-back waits for a relevant response in its chat.
+The judge annotates the response with answers_case (the judgment itself does not change), a post that goes to
 the PM starts with （#N への返事？）, a decided-by-itself answer is named in the next morning brief, and the wait ends at the next
 collect that reads the lock free. Nothing is written by the judgment path; with promises=0 every output is byte-identical (golden)."""
 try:   # isolation from the real state folder, whichever way the tests are started
@@ -63,7 +63,7 @@ def ask_back_item(status="pending", chat=ASK_CHAT, variant="ask_back", eid="m-7"
 
 
 def waiting_item(status="approved"):
-    """Item #3 approved with its wait open (the state R31 leaves after `OK 3` on an ask-back)."""
+    """Item #3 approved and sent with its wait open."""
     item = ask_back_item(status=status)
     item["waiting"] = {"chat_id": ASK_CHAT, "since": MON.isoformat(timespec="seconds")}
     return item
@@ -117,20 +117,41 @@ def file_bytes(d, *names):
     return {n: (Path(d) / n).read_bytes() if (Path(d) / n).exists() else None for n in names}
 
 
-class TestTheApprovalOfAnAskBackOpensAWait(unittest.TestCase):
-    """`OK N` on an ask-back reply opens item.waiting = {chat_id, since}; a plain reply opens none; promises=0 opens none."""
+class TestAskBackWaitsForSend(unittest.TestCase):
+    """Approval alone is not evidence that the question was sent."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.d = self.tmp.name
 
-    def test_approving_an_ask_back_reply_opens_a_wait_for_its_chat_when_promises_is_on(self):
+    def test_approval_without_send_does_not_start_the_wait(self):
         write_items(self.d, {"3": ask_back_item()})
         approve(self.d, flag="1")
         item = items_of(self.d)["3"]
         self.assertEqual(item["status"], "approved")
-        self.assertEqual(item["waiting"], {"chat_id": ASK_CHAT, "since": MON.isoformat(timespec="seconds")})
+        self.assertNotIn("waiting", item)
+
+    def test_manual_confirmation_starts_wait_once_even_if_list_preview_was_seen(self):
+        write_items(self.d, {"3": ask_back_item()})
+        with mock.patch.dict(os.environ, {"KIMERU_SENT_WATCH": "1", "KIMERU_PROMISES": "1"}), \
+                mock.patch("kimeru.sent.list_signatures", return_value={ASK_CHAT: {"p": "old"}}):
+            approve(self.d)
+            items = items_of(self.d)
+            items["3"]["sent_seen"] = {"state": "other", "at": MON.isoformat()}
+            write_items(self.d, items)
+            when = MON + timedelta(minutes=12)
+            def collect(lines, now, send=True):
+                notify.collect(self.d, TimelineBridge(lines), send=send, real=True, now=now)
+                return items_of(self.d)["3"]
+            lines = ["P:3", "R:送った 3"]
+            self.assertNotIn("waiting", collect(lines, when, send=False))
+            self.assertNotIn("waiting", collect(["R:送った 3", "P:3"], when))
+            self.assertEqual(collect(lines, when)["waiting"], {"chat_id": ASK_CHAT, "since": when.isoformat(timespec="seconds")})
+            self.assertNotIn("answers_case", judge(self.d, answer_event(graph_time(MON + timedelta(minutes=2)))))
+            write_decisions(self.d, [answer_row()])
+            self.assertNotIn("waiting", collect(lines, MON + timedelta(hours=2)))
+            self.assertNotIn("waiting", collect(lines, MON + timedelta(hours=3)))
 
     def test_with_promises_off_the_approval_of_an_ask_back_opens_no_wait(self):
         write_items(self.d, {"3": ask_back_item()})

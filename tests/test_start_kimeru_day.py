@@ -41,7 +41,7 @@ KEV_URL = "http://127.0.0.1:18999/v1"
 RESULT_PREFIX = "KIMERU_TEST_RESULT="
 KEEP_ENV = {
     "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE",
-    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "PROGRAMFILES",
 }
 
 
@@ -71,7 +71,8 @@ class PowerShellFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="kimeru-day-test-")
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        # Hosted Windows TMP may use RUNNER~1, while Python's module probe resolves long paths.
+        self.base = Path(self.temp.name).resolve()
         self.source = self.base / "old source's folder"
         self.state = self.base / "state"
         self.out = self.base / "production records"
@@ -97,6 +98,7 @@ class PowerShellFixture(unittest.TestCase):
         env.update({
             "KIMERU_STATE_DIR": str(self.state), "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONUTF8": "1", "PYTHONNOUSERSITE": "1",
+            "PSModulePath": str(Path(POWERSHELL).parent / "Modules"),
         })
         if key:
             env["TYPESAFE_API_KEY"] = TEST_KEY
@@ -112,6 +114,9 @@ class PowerShellFixture(unittest.TestCase):
         encoded = base64.b64encode(json.dumps(config).encode("utf-8")).decode("ascii")
         harness = self.base / "harness.ps1"
         harness.write_text(
+            # Windows PowerShell can prepend machine-wide modules during startup.
+            # Limit discovery before the first cmdlet, even with a fresh profile per test.
+            '$env:PSModulePath = "$PSHOME\\Modules"\n'
             "$ErrorActionPreference = 'Stop'\n"
             "$ProgressPreference = 'SilentlyContinue'\n"
             "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n"
@@ -134,7 +139,7 @@ class PowerShellFixture(unittest.TestCase):
             encoding="utf-8-sig",
         )
         result = subprocess.run(
-            [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(harness)],
+            [POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(harness)],
             cwd=self.base, env=self.environment(key=key), input="", capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )

@@ -123,8 +123,8 @@ class TestStateFolderIsolation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as a:
             env = {**os.environ, "KIMERU_STATE_DIR": a}
             r = sp.run([sys.executable, "-m", "unittest", "-q", "tests.test_setup.TestSchedule"], env=env,
-                       cwd=str(Path(__file__).resolve().parent.parent), capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
+                       cwd=str(Path(__file__).resolve().parent.parent), capture_output=True)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", errors="replace"))
             self.assertEqual(list(Path(a).iterdir()), [])
 
 

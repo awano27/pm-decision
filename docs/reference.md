@@ -18,12 +18,18 @@ python -m kimeru memory <N>                        # #N と同じ相手・チャ
 python -m kimeru owed                              # 返事の借り: 自分が返事をまだ返していない件と、閉じた件の内訳（`KIMERU_SENT_WATCH=1` のときだけ。読むだけ）
 python -m kimeru pull teams|ado|alerts --inbox inbox    # ado: --org <組織 or URL> [--project <名前>] [--login]
 python -m kimeru brief [--post [--send]]
+python -m kimeru health                            # 直近の運転状況、最終正常時刻、未処理
+python -m kimeru followup [--answered N | --reminded N]  # 回答受領またはチャット別の再確認を記録
+python -m kimeru preferences [--enable KEY | --disable KEY]  # 個人の判断基準の候補と採用・解除
+python -m kimeru risks                             # 過去 7 日の横断リスク候補
+python -m kimeru evening                           # 今日の実績と日報案
+python -m kimeru impact [--hourly-yen 金額]         # 当月の業務効果、任意の時間単価
 python -m kimeru daily [--once] [--send]
 python -m kimeru schedule install|remove|status   # タスクスケジューラ（管理者権限不要）（remove は install が保存した設定も戻す。`--keep-settings` で戻さない）
 python -m kimeru push test|status                 # 通知の経路（iPhone 用）の試験と状態（[docs](push-notification.md)）
 python -m kimeru notify [--send]                   # 確認待ちを自分とのチャットへ（--send なしは貼り付けだけ）
 python -m kimeru approvals                         # 自分とのチャットの返信（OK / NG / 保留 / 詳細 / 修正 / 聞き返し / 再実行 / 済）を読む
-python -m kimeru report [--html <ファイル>]        # --out の判断を 1 枚の HTML に（既定 <out>/report.html）
+python -m kimeru report [--html <ファイル>] [--hourly-yen 金額]  # 判断と業務の状況を HTML に（既定 <out>/report.html）
 python -m kimeru retry                             # inbox/done/*.error を inbox へ戻す（原因を直してから）
 python -m kimeru review | digest --week [--share] | calibrate   # 下の節を参照
 python -m kimeru work list|set ... / delivery list|retry|confirm|reconcile ...   # 下の「手動の進捗と曖昧な配信の確認」
@@ -189,7 +195,7 @@ python -m kimeru config path
 | `KIMERU_LEARN` | Teams の返信 `違う N` / `違う N k` を正誤として記録し、`不要 N` を議事録の言い回しの規則の札にし、`詳細 N` に「迷った質問」の番号を付ける。正誤がたまると、1 週間に最大 2 件、「確信の基準を上げる」提案を承認の札で出します（`kimeru learn`。OK のときだけ、その質問の基準が変わります）。同じ `修正 N` の言い方が別の件でも使われたら、その言い方を書き方の好みとして札で聞き、OK のときだけ CLI writer の依頼文に入ります（`kimeru learn revert S<sig>` で戻す）（既定 0。0 のときは、この返信に反応せず、投稿の文も変わりません） |
 | `KIMERU_POST_REASON` | `1` で、承認の投稿の `→` の次と `詳細 N` の先頭に、「迷った点」の 1 行を足す（判断モデルが迷った問いの名前と近い選択肢。規則で人へ回った件は、その規則。`詳細 N` の先頭には、規則が読んだ語（当たった語・拒否した語・人へ回した語、各 20 字まで。最大 3 行）も足す。既定 0。0 のときは投稿・詳細の文が変わりません）。承認の投稿の「迷った点」の行には、メモに足りない材料があればそれを同じ行に足します（確率の数値は出しません） |
 | `KIMERU_BRIEF_DELTA` | `1` で、朝のまとめに「前回のまとめ以降」の返信数（OK / NG / 保留 / 修正）と「閉じた: n 件」を先頭に出し、番号付きの件に `（新）`・`（継続 N 日目）` を付ける。4 日続けて内容も順位帯も変わらない番号付きの件は名前を出さず `変わらず N 件（#…）` に畳む（通知・重大な件は畳まない。番号の無い手順と未投稿の件は畳まない）。前回と同じ判断モデルが付けた点は再利用し、新しい件だけを尋ねる。数えるのは `brief_history.jsonl`・`approvals.log.jsonl`・`approvals.json` の読み取りだけで、新しく記録しない（既定 0。0 のときは、朝のまとめの文も判断モデルへの問いもこれまでどおり） |
-| `KIMERU_BRIEF_STYLE` | 朝のまとめの並べ方。`rank`（既定）は判断モデルが件ごとに「1 日遅れたときの影響」を付けて並べ、writer が今日の要点を書く。`desk` は固定順（重大・通知 → 期限超過と今日 → 今週 → その他。同じ段の中は集まった順）にし、判断モデルへの順位付けも writer の要点も呼ばない（判断は変わらず、確認待ちは今までどおり PM に回る）。判断モデルが止まっているときは、どちらでも朝のまとめを確定しない |
+| `KIMERU_BRIEF_STYLE` | 緊急案件は全件を先頭に表示し、続いて期限超過を優先する。`rank`（既定）は通常案件を期限と「1 日遅れたときの影響」で並べ、writer が今日の要点を書く。`desk` は緊急 → 期限超過 → 通知 → 今日 → 今週 → その他の固定順で、判断モデルへの順位付けも writer の要点も呼ばない。判断待ちの入力が残るときは、どちらでも朝のまとめを確定しない |
 | `KIMERU_POST_KIND_MARK` | `1` で、writer の下書きだけを待つ件（規則で人へ回ったのでも、迷ったのでもない件）を分ける。承認の投稿の 1 行目は `[kimeru #N] 下書き: 誰・何の件`、`→` は `文面だけ確認（判断は自動: 提案）`。朝のまとめは `確認待ち N 件` を `判断が必要 n / 下書きの確認 m` と書き、トーストは `確認待ち N 件（うち下書き m）`、`digest --week` は `人に回した件の内訳` に 2 つの数を出す（既定 0。0 のときは、投稿・まとめ・トースト・digest の文はこれまでどおり。push は件数のまま変わりません）。記録の `held_reason`（`draft`）は、設定によらず残ります |
 | `KIMERU_MEMORY` | `1` で、承認の投稿の `→` 行の末尾に前例（同じチャット・相手・作業項目・規則の、直近の OK / NG の日付と番号。例: `（前例: 10/3 #12 OK）`）を付け、`詳細 N` に「これまでの経緯」（最大 3 行。同じチャット → 相手 → 作業項目・規則の順、新しい順。自動決定は日付とラベルだけ）を出し、朝のまとめの確認待ちの行に `（同じ相手 N 件目）`（2 件以上のとき。60 日、今の件を含む）を付ける。読むのは `approvals.json`・`approvals.log.jsonl`・`decisions.jsonl`・`merged.jsonl` だけで、新しく書かない。判断・まとめの材料・朝のまとめの件名・トースト・push の文は変えない（既定 0。0 のときは、投稿・詳細・まとめの文はこれまでどおり）。端末の `kimeru memory N` は、この設定によらず #N の経緯を表示する |
 | `KIMERU_LINK_RELATED` | `1` で、同じ件を結ぶ（link.py）。確認待ちの投稿と通知の `→` 行の末尾に、同じ件の前の件を `↔ 同じ件の可能性: 10:02 アラート <規則>（#12）` で付け、チャットが `#4512`・`ADO 4512` と名指した ADO の件は `↔ ADO #4512（#3）` で付ける（番号が無い件は番号を付けず、記録に無い番号は結ばない）。議事録の項目は、同じ文なら 35 日まで結び、当日より前の件は日付を付ける（`9/20 10:02`）。24 時間以内に同じ件・同じか低い重大度のアラートが再び来た通知は、先頭に `再発火 2 回目（初回 10:02）: ` を付け（初回が Bug の起票を計画していたときは `（初回 10:02）（Bug は初回で記録済み）: `）、同じ文の議事録のリスク行が 35 日以内にあれば、その助言の先頭に `既出のリスク（2 回目、初回 9/20）: ` を付ける（もとの助言はそのあとに残る）。重複の `ado.create` には `dup_of`（初回の時刻）を付け、dry-run のまま。記録（`decisions.jsonl` の `link`）に残るのは、指紋（ハッシュ）・ADO の番号・40 字までの名前だけ（ARM のパスとサブスクリプション ID は残さない）。判断モデルへは渡さず、合流・保留・通知の経路・Sev0/1 の通知は変えない（既定 0。0 のときは、投稿・通知・記録はこれまでどおり） |

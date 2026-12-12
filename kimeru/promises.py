@@ -1,6 +1,7 @@
 """約束の台帳 (R18): what the PM promised a chat, and the decisions asked for this week, with the day each falls due (setting promises=1).
 
-Read only: approvals.json and decisions.jsonl are read, nothing is written and no file is added. No model is asked, and nothing here
+The ledger and reminder views are read-only. Explicit manual receipts use the same approval lock as auto-matching.
+No model is asked, and nothing here
 changes a rank, a subject or a judgment: the only effect on a judgment is needs_human (and its advice) of a status question from a chat
 with an overdue promise (status_guard). Three sources:
   (a) an approved reply (teams.reply) whose sentence says a commitment with a deadline ("金曜までに回答します"). The deadline counts
@@ -13,12 +14,13 @@ An (a) or (c) promise is closed when the item's work is done, and it is left out
 Where it shows (promises=1 only): the morning brief's 約束 section, the end of the arrow line of a new post from the same chat, 詳細 N
 (the chat's open promises of a and c). With promises=0 nothing here is read.
 """
+import json
 import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import brief, config, fsutil, memory, plan, work
+from . import attention, brief, config, fsutil, memory, plan, work
 
 PROMISE_KEEP_DAYS = 7       # an (a) or (c) promise is shown this many days after its day, then left out
 DECISION_SHOW_DAYS = 2      # a (b) decision is shown until this many days after its day (the brief drops it on that day)
@@ -444,18 +446,139 @@ def answer_mark(rec):
     return f"（#{n} への返事？）" if n is not None else ""
 
 
+def _business_days(start, today):
+    """Local weekdays after the send date, through today. No company holiday calendar."""
+    weeks, rest = divmod(max(0, (today - start).days), 7)
+    return weeks * 5 + sum((start.weekday() + i) % 7 < 5 for i in range(1, rest + 1))
+
+
+def _followups(items, rows, today):
+    """Group unanswered questions by stable chat ID. Only the CLI sees names and question text."""
+    answered = {(_answer_no(r), _chat_of_row(r)) for r in rows if isinstance(_chat_of_row(r), str)}
+    groups = {}
+    for n, it in _waits(items):
+        progress = it.get("work") if isinstance(it.get("work"), dict) else {}
+        chat = it["waiting"].get("chat_id")
+        if (it.get("status") != "approved" or progress.get("state") == "done"
+                or not isinstance(chat, str) or not chat.strip() or _ask_back_chat(it) != chat
+                or (int(n), chat) in answered):
+            continue
+        rec = it["record"]
+        ev = rec.get("event") if isinstance(rec.get("event"), dict) else {}
+        sent = _stamp(it["waiting"].get("since"))
+        day = sent.astimezone().date() if sent else None
+        elapsed = _business_days(day, today) if day and day <= today else None
+        reminded = _stamp(it["waiting"].get("reminded_at"))
+        since_reminder = _business_days(reminded.astimezone().date(), today) if reminded else elapsed
+        urgent = attention.recorded_urgent(rec)
+        due = work._day(progress.get("due"))
+        if due is None:
+            due = min((r["due"] for r in _from_item(n, it, rec, ev) if r["src"] == "c"), default=None)
+        reason = "緊急" if urgent else "作業期限超過" if due and due < today else "作業期限は今日" if due == today else ""
+        question = next((a.get("text") for a in rec.get("actions", []) if isinstance(a, dict)
+                         and a.get("type") == "teams.reply" and a.get("variant") == "ask_back"), "")
+        groups.setdefault(chat, []).append({
+            "n": int(n), "who": _clip(_who(ev), 30) if ev.get("chat_id") == chat else "",
+            "text": _clip(question, 100), "sent": day, "days": elapsed, "reason": reason,
+            "ready": elapsed is not None and min(elapsed, since_reminder) >= (1 if reason else 2),
+        })
+    return list(groups.values())
+
+
+def _label(row):
+    days = f"{row['days']} 営業日" if row["days"] is not None else "経過不明"
+    reason = f"・{row['reason']}" if row["reason"] else ""
+    return f"#{row['n']}（{days}{reason}）"
+
+
+def followup_text(out, now=None):
+    """Local review only. No reminder is sent or recorded as sent."""
+    if not enabled():
+        return "回答待ちの追跡は無効です（promises=0）。"
+    today = (now or datetime.now(timezone.utc)).astimezone().date()
+    data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
+    groups = _followups(data["items"], memory._tail_rows(Path(out) / "decisions.jsonl"), today)
+    if not groups:
+        return "聞き返しの回答待ちはありません。"
+    lines = ["聞き返しの回答待ち（下書きのみ。送信前に Teams で回答の有無と宛先を確認してください）"]
+    for group in groups:
+        lines.append("■ " + (group[0]["who"] or "相手名未記録"))
+        for row in group:
+            label = "再確認候補" if row["ready"] else "回答待ち"
+            lines.append(f"  {label} {_label(row)} {row['text']}")
+        ready = [row for row in group if row["ready"]]
+        if ready:
+            target = (f"{_md(ready[0]['sent'])} にお伺いした件" if len(ready) == 1
+                      else f"先日お伺いした {len(ready)} 件")
+            lines.append(f"  下書き　{target}について、その後の状況を教えていただけますでしょうか。"
+                         "お忙しいところ恐れ入りますが、よろしくお願いいたします。")
+    return "\n".join(lines)
+
+
+def mark_answered(out, number):
+    """Manually acknowledge a received answer, independently of approval, delivery and work state."""
+    return _mark_wait(out, number, False)
+
+
+def mark_reminded(out, number):
+    """Record a manually sent reminder for the eligible questions in the same consolidated draft."""
+    return _mark_wait(out, number, True)
+
+
+def _mark_wait(out, number, reminder, now=None):
+    from . import notify
+    now = (now or datetime.now(timezone.utc)).astimezone()
+    if not enabled():
+        raise ValueError("回答待ちの追跡は無効です（promises=0）。")
+    if not re.fullmatch(r"[1-9][0-9]*", str(number)):
+        raise ValueError("案件番号を指定してください。")
+    with fsutil.exclusive(notify.lock_path(out)) as got:
+        if not got:
+            raise ValueError("別の処理が案件を更新中です。後で再試行してください。")
+        ap = notify.Approvals(out)
+        # Never modify an older backup when the current file is missing or damaged.
+        try:
+            ap.data = json.loads(ap.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("案件の記録を読み取れません。") from None
+        if not isinstance(ap.data, dict) or not isinstance(ap.data.get("items"), dict):
+            raise ValueError("案件の記録が不正です。")
+        item = ap.data["items"].get(str(number))
+        groups = _followups(ap.data["items"], memory._tail_rows(Path(out) / "decisions.jsonl"), now.date())
+        group = next((g for g in groups if any(r["n"] == int(number) for r in g)), None)
+        if not group:
+            raise ValueError(f"#{number} は回答待ちではありません。")
+        if reminder:
+            ready = [str(row["n"]) for row in group if row["ready"]]
+            if str(number) not in ready:
+                raise ValueError(f"#{number} は現在の再確認候補ではありません。")
+            for n in ready:
+                ap.data["items"][n]["waiting"]["reminded_at"] = now.isoformat(timespec="seconds")
+            ap.save()
+            return "同じチャットの再確認を記録しました。対象 " + "、".join("#" + n for n in ready)
+        if not isinstance(item.get("answer_history", []), list):
+            raise ValueError("回答受領履歴が不正です。")
+        receipt = {"at": now.isoformat(timespec="seconds"), "source": "manual",
+                   "since": item.pop("waiting").get("since"), "revision": item.get("revision")}
+        item.setdefault("answer_history", []).append(receipt)
+        try:
+            ap.save()
+        except OSError:
+            raise ValueError("回答受領を保存できませんでした。") from None
+    return f"#{number} の回答受領を記録しました。作業の進捗は変更していません。"
+
+
 def answer_lines(out, now=None):
     """Open ask-backs by number, then recent answers that did not already go to the PM."""
     today = (now or datetime.now(timezone.utc)).astimezone().date()
     data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
     items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), dict) else {}
-    waiting = {int(n): it["waiting"].get("chat_id") for n, it in _waits(items)
-               if it.get("status") == "approved" and (it.get("work") or {}).get("state") != "done"}
     lines = []
-    for rec in memory._tail_rows(Path(out) / "decisions.jsonl"):
+    rows = memory._tail_rows(Path(out) / "decisions.jsonl")
+    groups = _followups(items, rows, today)
+    waiting = [r["n"] for group in groups for r in group]
+    for rec in rows:
         n = _answer_no(rec)
-        if n in waiting and _chat_of_row(rec) == waiting[n]:
-            del waiting[n]
         if n is None or rec.get("needs_human") or rec.get("notify"):
             continue
         at = _stamp(rec.get("at"))
@@ -467,4 +590,11 @@ def answer_lines(out, now=None):
         cases = "、".join(f"#{n}" for n in sorted(waiting)[:SHOW_MAX])
         more = f" ほか {len(waiting) - SHOW_MAX} 件" if len(waiting) > SHOW_MAX else ""
         lines.insert(0, f"聞き返しの回答待ち {len(waiting)} 件（{cases}{more}）")
+        if enabled():
+            candidates = [[_label(r) for r in group if r["ready"]] for group in groups]
+            targets = ["・".join(group[:SHOW_MAX]) + (" ほか" if len(group) > SHOW_MAX else "")
+                       for group in candidates if group]
+            if targets:
+                more = f" ほか {len(targets) - SHOW_MAX} チャット" if len(targets) > SHOW_MAX else ""
+                lines.insert(1, "再確認候補（チャット別） " + " / ".join(targets[:SHOW_MAX]) + more)
     return lines

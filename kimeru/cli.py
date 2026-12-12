@@ -745,6 +745,19 @@ def _main(argv=None):
     ap.add_argument("--model", default="jev-latest")
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
     sub.add_parser("validate")
+    sub.add_parser("health", help="直近の稼働状況と未処理件数を表示")
+    sub.add_parser("evening", help="本日の実績、持ち越しと日報案を表示")
+    sub.add_parser("risks", help="直近 7 日の複数の情報源にまたがるリスク候補を表示")
+    follow = sub.add_parser("followup", help="回答待ちと再確認の下書きを表示")
+    follow_action = follow.add_mutually_exclusive_group()
+    follow_action.add_argument("--answered", type=int, metavar="N", help="案件 N の回答受領を記録")
+    follow_action.add_argument("--reminded", type=int, metavar="N", help="案件 N と同じチャットの再確認候補をまとめて催促済みにする")
+    prefs = sub.add_parser("preferences", help="履歴から提案された個人の判断基準を確認")
+    choice = prefs.add_mutually_exclusive_group()
+    choice.add_argument("--enable", metavar="KEY", help="指定した候補を採用")
+    choice.add_argument("--disable", metavar="KEY", help="採用済みの基準を解除")
+    impact = sub.add_parser("impact", help="今月の処理件数・待ち時間・作業時間の変化を表示")
+    impact.add_argument("--hourly-yen", type=float, help="推定額の計算に使う 1 時間あたりの円単価")
     p_run = sub.add_parser("run")
     p_run.add_argument("files", nargs="+")
     p_w = sub.add_parser("watch")
@@ -787,6 +800,7 @@ def _main(argv=None):
                                "connection; writes to out/try (handled before this parser: see tryout.py)")
     p_rep = sub.add_parser("report", help="HTML page of the decisions in --out")
     p_rep.add_argument("--html", help="output file (default: <out>/report.html)")
+    p_rep.add_argument("--hourly-yen", type=float, help="業務効果の推定額に使う時間単価（円）")
     p_d = sub.add_parser("daily", help="pull -> judge -> self-chat queue -> approvals -> morning brief")
     p_d.add_argument("--inbox", default="inbox")
     p_d.add_argument("--once", action="store_true", help="one cycle and exit (for the scheduler)")
@@ -883,6 +897,8 @@ def _main(argv=None):
         a.out = str(Path("out") / "demo") if a.cmd == "demo" else "out"
     out = Path(a.out)
     lists_only = ((a.cmd == "attention" and a.attention_action == "list") or (a.cmd == "work" and a.work_action == "list")
+                  or (a.cmd == "followup" and a.answered is None and a.reminded is None)
+                  or (a.cmd == "preferences" and a.enable is None and a.disable is None)
                   or (a.cmd == "delivery" and a.delivery_action in ("list", "show"))
                   or (a.cmd == "learn" and a.args in ([], ["list"])) or (a.cmd == "trial" and a.args[:1] == ["report"]))
     if a.cmd not in READ_ONLY and not (a.cmd == "schedule" and a.action in ("remove", "status", "report")) \
@@ -897,7 +913,7 @@ def _main(argv=None):
             (out / _demo.MARK).unlink(missing_ok=True)
         except OSError:
             pass
-    exempt = (a.cmd in ("config", "delivery", "diagnose") or (a.cmd == "schedule" and a.action in ("remove", "status", "report"))
+    exempt = (a.cmd in ("config", "delivery", "diagnose", "health") or (a.cmd == "schedule" and a.action in ("remove", "status", "report"))
               or (a.cmd == "demo" and a.replay))   # these must work when the file is broken or a value is wrong
     file_ok = exempt and not (a.cmd == "config" and a.action != "path")   # `config show/set/unset` need a readable file
     if broken is not None and not file_ok:
@@ -910,6 +926,35 @@ def _main(argv=None):
                 print(f"kimeru: {b}", file=sys.stderr)
             print("kimeru: fix it with `kimeru config set <setting> <value>` (or unset the environment variable)", file=sys.stderr)
             return 2
+
+    if a.cmd in ("health", "evening", "risks", "impact", "followup", "preferences"):
+        from . import guidance, health, impact, overview, promises
+        try:
+            if a.cmd == "health":
+                text = health.render(out)
+            elif a.cmd == "evening":
+                text = overview.evening(out)
+            elif a.cmd == "risks":
+                text = overview.risks(out)
+            elif a.cmd == "impact":
+                text = impact.render(out, hourly_yen=a.hourly_yen)
+            elif a.cmd == "followup" and a.reminded is not None:
+                text = promises.mark_reminded(out, str(a.reminded))
+            elif a.cmd == "followup":
+                text = (promises.followup_text(out) if a.answered is None
+                        else promises.mark_answered(out, str(a.answered)))
+            elif a.enable is None and a.disable is None:
+                text = guidance.preferences(out)
+            else:
+                text = guidance.set_preference(out, a.enable if a.enable is not None else a.disable, a.enable is not None)
+        except ValueError as e:
+            print(f"kimeru {a.cmd}: {e}", file=sys.stderr)
+            return 2
+        except (OSError, TypeError, KeyError, AttributeError) as e:
+            print(f"kimeru {a.cmd}: 記録を確認してください（{type(e).__name__}）", file=sys.stderr)
+            return 1
+        print(text)
+        return 0
 
     if a.cmd == "demo":
         from . import demo
@@ -1177,7 +1222,12 @@ def _main(argv=None):
             return 2
         mode = "try" if tryout.is_try_folder(out) else None
         try:
-            html = report.build(out, graph.load_dir(a.graphs, pbs), tryout.TITLE if mode else "kimeru 判断レポート", mode=mode)
+            if a.hourly_yen is not None:
+                import math
+                if not math.isfinite(a.hourly_yen) or a.hourly_yen < 0:
+                    ap.error("時間単価は 0 以上の有限の金額を入力してください。")
+            html = report.build(out, graph.load_dir(a.graphs, pbs), tryout.TITLE if mode else "kimeru 判断レポート",
+                                mode=mode, hourly_yen=a.hourly_yen)
         except (ValueError, TypeError, KeyError, AttributeError, UnicodeError) as e:
             print(f"kimeru: {out} の記録を読めませんでした（{type(e).__name__}）。KIMERU_DEBUG=1 で詳しく出ます", file=sys.stderr)
             if os.environ.get("KIMERU_DEBUG") == "1":
@@ -1374,7 +1424,8 @@ def config_cmd(a):
 
 TASK = "kimeru-daily"
 # commands that never write records into --out (the demo manages its own mark)
-READ_ONLY = ("demo", "validate", "config", "report", "digest", "push", "diagnose", "memory", "owed", "replay", "--help")
+READ_ONLY = ("demo", "validate", "config", "report", "digest", "push", "diagnose", "memory", "owed", "replay",
+             "health", "evening", "risks", "impact", "--help")
 SCHEDULE_SENDS_NOTE = ("note: このタスクは自分とのチャットへ実際に投稿します（daily --once --send）。"
                        "貼り付けだけにしたいときは手動で daily --once を使ってください。"
                        "止めるときは python -m kimeru schedule remove")

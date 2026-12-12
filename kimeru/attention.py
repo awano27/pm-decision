@@ -102,6 +102,12 @@ def judge(g, res, ev):
     return {"urgent": bool(why), "why": why}
 
 
+def recorded_urgent(record):
+    """Only positive evidence warrants a visible urgent label, even if routing fails open."""
+    attn = record.get("attn")
+    return bool(record.get("severe_guard")) or (isinstance(attn, dict) and attn.get("urgent") is True)
+
+
 def announce_now(it):
     """True when a posted item is announced at once, whatever the sitting: urgent when it was decided, or with no record of that
     (an item from before this setting), or a follow-up came after it was judged, or it came back from a hold (R09)."""

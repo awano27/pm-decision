@@ -165,8 +165,8 @@ class TestIsolationOfTheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as a:
             env = {**os.environ, "KIMERU_STATE_DIR": a}
             r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_setup.py", "-k", "TestSchedule"],
-                               env=env, cwd=str(ROOT), capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
+                               env=env, cwd=str(ROOT), capture_output=True)
+            self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", errors="replace"))
             self.assertEqual(list(Path(a).iterdir()), [])                           # no config.json, nothing
 
     def test_every_test_module_imports_the_isolation(self):

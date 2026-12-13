@@ -441,7 +441,8 @@ def _flow(log, number, item, kinds, executions, mode):
         if a.get("type") == "teams.reply":
             warn = f"<p class='warn'>⚠ 元の材料に無い日付・数値: {_e('、'.join(a['unverified']))}</p>" if a.get("unverified") else ""
             by = f"（{_e(writer_label(record))}）" if a.get("drafted_by") else "（定型文）"
-            drafts.append(f"<p><b>返信案</b> <span class='who'>{by}</span></p><blockquote>{_e(a.get('text', ''))}</blockquote>{warn}")
+            draft = " class='board-draft'" if mode != "try" and item.get("status") in ("pending", "held", "approved") else ""
+            drafts.append(f"<p><b>返信案</b> <span class='who'>{by}</span></p><blockquote{draft}>{_e(a.get('text', ''))}</blockquote>{warn}")
     later = "".join(f"<li>{_e(_action(a))}</li>" for a in record.get("actions") or [] if a.get("type") != "teams.reply")
     parts.append("<li><h3>提案<span>承認されるまで何も実行しない</span></h3>"
                  + (f"<p><b>進め方の案</b>: {_e(plan.get('title', ''))}</p><ol>{steps}</ol>" if steps else "")
@@ -495,10 +496,10 @@ def _approvals(out):
 
 def _operations(out, hourly_yen):
     """Keep failures isolated: a broken measurement file must not hide decisions or other panels."""
-    from . import health, impact, overview
+    from . import health, impact, overview, quality
     panels = []
     for label, render in (("本日のまとめと日報案", overview.evening), ("稼働状況", health.render),
-                          ("横断リスク候補", overview.risks), ("業務効果", impact.html)):
+                          ("横断リスク候補", overview.risks), ("業務効果", impact.html), ("判断品質", quality.render)):
         try:
             if render is impact.html:
                 content = render(out, hourly_yen=hourly_yen)
@@ -546,21 +547,33 @@ def build(out, graphs, title="kimeru 判断レポート", mode=None, *, hourly_y
     n = len(decisions)
     tiles = [(n, "判断した件数"), (counts["ok"], "自動で決定"), (rule, "うち規則（安全網）で即決定"),
              (counts["safe"], "確信が低く安全側で決定"), (counts["human"], "人の確認へ")]
+    flows = {n: _flow(log, n, item, kinds, executions, mode) for n, item in ap["items"].items()}
+    board = extra_css = ""
+    if flows and mode != "try":
+        from . import dashboard
+        try:
+            board = dashboard.render(out, ap["items"], flows)
+            extra_css = dashboard.CSS if board else ""
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            # Even when status or deadline data is malformed, retain every case and its history.
+            SKIPPED["案件一覧の集計"] = 1
     parts = [f"<!doctype html><html lang='ja'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
-             f"<title>{_e(title)}</title><style>{CSS}</style></head><body><main>",
+             f"<title>{_e(title)}</title><style>{CSS}{extra_css}</style></head><body><main>",
              f"<h1>{_e(title)}</h1><p class='sub'>記録フォルダ: {_e(out)}</p>",
              "<p class='lead'>あなたの確認に回った依頼を、<b>依頼 → 根拠 → 提案 → 人の確認 → 記録</b> の順に並べています。"
              "kimeru は案を用意して記録するだけで、決めるのも相手へ送るのもあなたです。</p>"]
+    notice_at = len(parts)   # the note on unreadable records goes here once every file has been read (see the end)
+    if board:
+        parts.append(board)
     if mode == "try":
         parts.append(f"<div class='notice' role='note'><b>体験モード</b>{_e(TRY_NOTICE)}</div>")
     elif (out / "health.json").exists() or decisions or ap["items"]:
         parts.append(_operations(out, hourly_yen))
-    notice_at = len(parts)   # the note on unreadable records goes here once every file has been read (see the end)
     if not decisions and not ap["items"]:
         parts.append("<p class='empty'>まだ判断の記録がありません。<code>python -m kimeru try</code> で、架空の相談 1 件の記録を作れます。</p>")
-    if ap["items"]:
+    if flows and not board:
         parts.append("<h2>あなたの確認に回った件</h2>")
-        parts += [_flow(log, number, item, kinds, executions, mode) for number, item in ap["items"].items()]
+        parts.extend(flows.values())
     if decisions:
         parts += ["<h2>判断したすべての件</h2>",
                   "<p class='note'>自動で決めた件も含む、判断の全記録です。書き直す前の案も、そのときの記録として残ります。</p>",

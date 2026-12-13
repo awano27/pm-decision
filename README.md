@@ -159,8 +159,19 @@ Kev の準備は [持ち込み用フォルダ](docs/kev-bundle.md)、端末へ�
 | Teams、ADO、議事録、アラートに共通するリスク | `python -m kimeru risks` |
 | 今日の実績、持ち越し、次の優先事項、日報案 | `python -m kimeru evening` |
 | 今月の作業時間の変化と下書き採用率 | `python -m kimeru impact` |
+| 監視時間内に更新が止まっていないか | `python -m kimeru watchdog` |
+| プロジェクトの決定事項・制約 | `python -m kimeru project Atlas` |
+| 判断の前提が変わった可能性 | `python -m kimeru changes` |
+| 定例会議で決めることと確認事項 | `python -m kimeru meeting Atlas` |
+| 同じ担当者への期限の集中 | `python -m kimeru workload` |
+| 引き継ぎメモのプレビュー | `python -m kimeru handover --project Atlas` |
+| 本人の正誤記録や下書きの利用傾向 | `python -m kimeru quality` |
 
 上のコマンドは手元の記録を読みます。更新 ZIP を使っている場合は起動時に表示される「コード」の場所で実行し、`python -m kimeru --out "記録先" health` のように実際の記録先を指定します。`report` で作る HTML でも、業務の状況と効果を確認できます。
+
+**まず案件を一覧で確認するには** `python -m kimeru report` を実行し、表示された HTML ファイルを開きます。自分の判断待ちと相手の回答待ちを切り替え、担当者やプロジェクトで絞り込み、期限順に並べられます。行を開くと確認履歴と返信案が見られます。コピーだけで相手に送信されることはありません。
+
+`Atlas` はプロジェクト名の例です。[回答候補の確認、停止監視、判断の前提、会議準備と引き継ぎの手順](docs/usage.md#案件一覧とプロジェクトごとの運用) と [同じ入力で判断品質を比較する方法](docs/usage.md#判断品質の確認) を参照してください。
 
 **朝のまとめで、判断を待っている案件と、承認後に作業が残っている案件を確認します。** 進捗を記録した未完了の作業があると、冒頭に次のように表示されます。
 

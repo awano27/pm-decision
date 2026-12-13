@@ -34,7 +34,8 @@ class TestAnswerMatching(unittest.TestCase):
         other = judge(self.out, answer_event(AFTER, text="会議室が変更になりました。"))
         self.assertNotIn("answers_case", other)
         self.assertFalse(promises.close_waiting(self.out, {"3": self.item}))
-        result = judge(self.out, answer_event(graph_time(MON + timedelta(hours=2)), eid="m-22", text=ANSWER))
+        result = judge(self.out, answer_event(graph_time(MON + timedelta(hours=2)), eid="m-22", text=ANSWER),
+                       now=MON + timedelta(hours=2, seconds=1))  # Graph timestamp includes fractional seconds.
         self.assertEqual(result["answers_case"], 3)
         self.assertTrue(promises.close_waiting(self.out, {"3": self.item}))
 
@@ -50,17 +51,17 @@ class TestAnswerMatching(unittest.TestCase):
                      "QA環境は15時に復旧しますか？", "QA環境は15時に復旧しますか", "QA環境は15時に復旧できません", "QA環境は15時に復旧予定…",
                      "QA環境の復旧会議は15時です", "QA環境の復旧は未定です", "QA環境は15時か16時に復旧します"):
             with self.subTest(text=text):
-                self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=text)))
+                self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=text), now=MON + timedelta(hours=2)))
 
     def test_missing_question_or_incomplete_answer(self):
         for text in ("", None, "復旧見込みと影響範囲を教えてください。", "QA環境は何時に復旧しますか？担当者は？"):
             self.action["text"] = text
             write_items(self.out, {"3": self.item})
-            self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=ANSWER)))
+            self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=ANSWER), now=MON + timedelta(hours=2)))
 
     def test_no_tiebreak_by_most_recent_case(self):
         write_items(self.out, {"3": self.item, "4": self.item})
-        self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=ANSWER)))
+        self.assertIsNone(promises.answer_for(self.out, answer_event(AFTER, text=ANSWER), now=MON + timedelta(hours=2)))
 
     def test_label_time_requires_a_verified_arrival_window(self):
         ev = answer_event("10:00", text=ANSWER)
@@ -73,4 +74,4 @@ class TestAnswerMatching(unittest.TestCase):
         self.action["text"] = "QA環境の復旧見込みを教えてください。"
         write_items(self.out, {"3": self.item})
         ev = answer_event(AFTER, text="ＱＡ環境の復旧は本日１５：３０の予定です。")
-        self.assertEqual(promises.answer_for(self.out, ev), 3)
+        self.assertEqual(promises.answer_for(self.out, ev, now=MON + timedelta(hours=2)), 3)

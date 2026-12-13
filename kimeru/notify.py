@@ -174,6 +174,30 @@ def fresh_work(read):
     return out
 
 
+ANSWER_REVIEW = re.compile(r"^(回答|別件)\s*#?([1-9][0-9]*)\s*[.。!！]*$")
+
+
+def fresh_candidate_replies(read):
+    """Only below the latest card for that case. Approval/result markers cannot authorize this action."""
+    if test_mode():
+        return {}
+    latest = {}
+    choices = {}
+    for entry in scoped_timeline(read) or []:
+        marker = re.fullmatch(r"Q:(\d+):([0-9a-f]{16})", entry)
+        if marker:
+            n, token = marker.groups()
+            latest[n] = token
+            choices[n] = set()
+        elif entry.startswith(("P:", "X:")):
+            latest.pop(entry.split(":")[1], None)
+        elif entry.startswith("R:"):
+            match = ANSWER_REVIEW.fullmatch(unicodedata.normalize("NFKC", entry[2:]).strip())
+            if match and match[2] in latest:
+                choices[match[2]].add(match[1])
+    return {(n, token): next(iter(choices[n])) for n, token in latest.items() if len(choices[n]) == 1}
+
+
 def _hold_reply(line):
     """(number, None) for `保留 N`, (number, word) for `保留 N <いつ>` (R09, hold.py); None for any other line."""
     r = parse_reply(line)
@@ -233,10 +257,12 @@ def scoped_timeline(read, test=None):
         return None
     test = test_mode() if test is None else test
     last, out = {}, []   # last: the kind of the latest post of each number ("T" test, "M" real)
+    review_cards = set()   # A Q marker never changes which approval post receives OK/NG.
     for e in tl:
         head, _, rest = e.partition(":")
         if head in ("T", "TX", "P", "X"):
             num = rest.partition(":")[0]
+            review_cards.discard(num)
             last[num] = "T" if head in ("T", "TX") else "M"
             if test and head in ("T", "TX"):
                 out.append(("P:" if head == "T" else "X:") + rest)
@@ -248,10 +274,17 @@ def scoped_timeline(read, test=None):
         elif head == "U":   # R28: the nudge "[kimeru 未送信 #N ...]" (numbers only): the real reader only; it sets no kind for `last`
             if not test:    # (so the reply boundaries and the test/real split of fresh_entries do not change), see fresh_sent
                 out.append(e)
-        elif head == "K":   # R30: the deadline post "[kimeru 期限 #N ...]" (numbers only): a boundary for the work replies, real reader only
+        elif head in ("K", "Q"):   # Deadline and answer-review markers belong only to the real reader.
             if not test:
+                if head == "Q":
+                    review_cards.add(rest.partition(":")[0])
                 out.append(e)
         elif head == "R":
+            review = ANSWER_REVIEW.fullmatch(unicodedata.normalize("NFKC", rest).strip())
+            if review:
+                if not test and review[2] in review_cards:
+                    out.append(e)
+                continue
             num = _reply_number(rest)
             mine = last.get(num) == "T" if test else last.get(num) != "T"
             if mine and (num is not None or not test):
@@ -1369,6 +1402,7 @@ ACK = {"approved": "承認", "rejected": "却下", "held": "保留", "expired": 
        "reposted": "文面を確認して OK し直してください",
        "reapproval": "承認のあとに作業項目が更新されていたため変更せず、出し直します（OK し直してください）",
        "learned": "学習を採用しました（基準を変えました）", "learn_stale": "学習（基準が変わっていたため採用せず）",
+       "answer_received": "回答受領を記録", "answer_unrelated": "別件（回答待ちを継続）",
        "sent_confirmed": "送った（催促を止めました）", "reply_send": "送る（結果は自分とのチャットへ）"}
 
 
@@ -1934,7 +1968,7 @@ def _clear_case_attempt(item):
         item.pop(name, None)
 
 
-def flush_outbox(ap, bridge, send):
+def flush_outbox(ap, bridge, send, *, cards=None):
     """Post what waits in the outbox (results, texts ready to copy), once, all together. Only with send=True. What was not
     delivered stays for the next cycle, in order; after the first one that cannot be posted the rest is not tried (Teams is not
     reachable: the attempts grow with the cycles, not with the square of the items). A delivered result post ("[kimeru 実行 #N]")
@@ -1946,6 +1980,19 @@ def flush_outbox(ap, bridge, send):
         return False
     for k, text in enumerate(box):
         fsutil.refresh(ap.path.with_name("approvals.lock"))
+        review = re.match(r"^\[kimeru 回答候補 #(\d+) ([0-9a-f]{16})\]", str(text))
+        if review:
+            # A delayed outbox may outlive a manual receipt or dismissal.
+            item = ap.data.get("items", {}).get(review[1]) or {}
+            active = (cards or {}).get(review[1])
+            wait = item.get("waiting") or {}
+            if (not active or active["candidate"]["id"] != review[2] or wait.get("candidate_notice") != review[2]
+                    or (item.get("work") or {}).get("state") == "done"):
+                if wait.get("candidate_notice") == review[2]:
+                    wait.pop("candidate_notice", None)
+                ap.data["outbox"] = box[k + 1:]
+                ap.save()
+                continue
         handoff = re.match(r"^\[kimeru (?:送信用|本文) #(\d+)\]", str(text))
         handoff_item = ap.data.get("items", {}).get(handoff.group(1)) if handoff else None
         revision = handoff_item.get("revision", 1) if handoff_item else None
@@ -2163,7 +2210,8 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
     # Establish a safe read before any pending execution, outbox write or state change.
     from . import spot
     work_wait = real and send and work.awaiting(ap.data, clock)
-    case_wait = work_wait or any(waiting(it) for it in ap.data["items"].values())
+    cards = promises.review_cards(out, ap.data["items"], clock) if real and send and not test_mode() else {}
+    case_wait = bool(cards) or work_wait or any(waiting(it) for it in ap.data["items"].values())
     spot_wait = real and send and spot.awaiting(out, clock)
     read = None
     if case_wait or spot_wait:
@@ -2178,7 +2226,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
             return []
     flushed = True
     if send and ap.data.get("outbox"):
-        flushed = flush_outbox(ap, bridge, True)   # results that could not be posted last time
+        flushed = flush_outbox(ap, bridge, True, cards=cards)   # results that could not be posted last time
     adopted = []   # R21: an OK on a learn card that was given on a run without real and send is adopted now (learn.py; Teams is not read)
     if real and send:
         for num, it in ap.data["items"].items():
@@ -2231,6 +2279,8 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
             except work.WorkError:
                 continue   # a journal that cannot be read stops this reply only; the cycle goes on
         work.due_notice(ap.data, post, clock)   # the deadline post of the day, once (put in the outbox like the other posts)
+    if cards:
+        changes.extend(promises.review_candidates(ap.data["items"], cards, fresh_candidate_replies(read), clock, post))
     if real:   # a decision reply of a post that has left the screen is not read: say so once and post the item again (nothing is approved)
         unseen_changed = False
         for num, line in unseen_reply_numbers(read):
@@ -2463,7 +2513,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
     changes = adopted + changes
     ap.save(compact=learn.purge_all(ap.data))   # R34: a card answered in this run gives up its wording (compact: no .bak keeps it)
     if send and flushed and ap.data.get("outbox"):
-        flush_outbox(ap, bridge, True)   # the results of this step, all together (once per cycle)
+        flush_outbox(ap, bridge, True, cards=cards)   # the results of this step, all together (once per cycle)
     if changes:
         from datetime import datetime, timezone
         at = datetime.now(timezone.utc).isoformat(timespec="seconds")

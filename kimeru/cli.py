@@ -579,9 +579,7 @@ def process(payload, graphs, backend, out, playbooks=None, writer=None, dedup=Fa
                 res["prefilter"] = {"rule": sieve["rule"], "applied": sieve["applied"]}
             if context is not None:   # R22: the record keeps how many earlier messages the judge was given, never their text
                 res["context_used"] = {"earlier": len(context["earlier"])}
-            answer = promises.answer_for(out, ev, now, arrival=arrival)   # R31: annotate relevant answers after judgment
-            if answer is not None:
-                res["answers_case"] = answer
+            res.update(promises.answer_fields(out, ev, now, arrival=arrival))
             if linking.enabled():   # R19 (link_related=1): the record's link and dup_of; the judge and the writer never see it
                 linking.attach(res, ev_run, out, now=link_at)
             elif linking.recurring_enabled():   # R32 (merge_recurring=1): the case's fingerprint, which a recurrence is matched by
@@ -746,17 +744,24 @@ def _main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True, parser_class=_Parser)
     sub.add_parser("validate")
     sub.add_parser("health", help="直近の稼働状況と未処理件数を表示")
+    from . import watchdog
+    watchdog.add_arguments(sub.add_parser("watchdog", help="別プロセスで業務時間中の運転停止を検知"))
     sub.add_parser("evening", help="本日の実績、持ち越しと日報案を表示")
     sub.add_parser("risks", help="直近 7 日の複数の情報源にまたがるリスク候補を表示")
+    from . import projects
+    projects.add_arguments(sub)
     follow = sub.add_parser("followup", help="回答待ちと再確認の下書きを表示")
     follow_action = follow.add_mutually_exclusive_group()
     follow_action.add_argument("--answered", type=int, metavar="N", help="案件 N の回答受領を記録")
+    follow_action.add_argument("--unrelated", type=int, metavar="N", help="案件 N の回答候補を別件として除外")
     follow_action.add_argument("--reminded", type=int, metavar="N", help="案件 N と同じチャットの再確認候補をまとめて催促済みにする")
     prefs = sub.add_parser("preferences", help="履歴から提案された個人の判断基準を確認")
     choice = prefs.add_mutually_exclusive_group()
     choice.add_argument("--enable", metavar="KEY", help="指定した候補を採用")
     choice.add_argument("--disable", metavar="KEY", help="採用済みの基準を解除")
     impact = sub.add_parser("impact", help="今月の処理件数・待ち時間・作業時間の変化を表示")
+    from . import quality
+    quality.add_arguments(sub.add_parser("quality", help="記録済みの正誤や同じ入力での評価結果を比較"))
     impact.add_argument("--hourly-yen", type=float, help="推定額の計算に使う 1 時間あたりの円単価")
     p_run = sub.add_parser("run")
     p_run.add_argument("files", nargs="+")
@@ -805,6 +810,8 @@ def _main(argv=None):
     p_d.add_argument("--inbox", default="inbox")
     p_d.add_argument("--once", action="store_true", help="one cycle and exit (for the scheduler)")
     p_d.add_argument("--interval", type=int, default=300, help="seconds between cycles when looping")
+    p_d.add_argument("--restart-on-error", action="store_true", help="正常周期後の待機中に異常終了した場合のみ 1 回再起動")
+    p_d.add_argument("--idle-token", type=uuid.UUID, help=argparse.SUPPRESS)
     p_d.add_argument("--send", action="store_true", help="actually send self-chat posts (default: paste only)")
     p_d.add_argument("--ado-org", default=config.value("ado_org") or None)
     p_d.add_argument("--ado-project", default=config.value("ado_project") or None)
@@ -897,8 +904,9 @@ def _main(argv=None):
         a.out = str(Path("out") / "demo") if a.cmd == "demo" else "out"
     out = Path(a.out)
     lists_only = ((a.cmd == "attention" and a.attention_action == "list") or (a.cmd == "work" and a.work_action == "list")
-                  or (a.cmd == "followup" and a.answered is None and a.reminded is None)
+                  or (a.cmd == "followup" and a.answered is None and a.reminded is None and a.unrelated is None)
                   or (a.cmd == "preferences" and a.enable is None and a.disable is None)
+                  or (a.cmd == "project" and a.case is None)
                   or (a.cmd == "delivery" and a.delivery_action in ("list", "show"))
                   or (a.cmd == "learn" and a.args in ([], ["list"])) or (a.cmd == "trial" and a.args[:1] == ["report"]))
     if a.cmd not in READ_ONLY and not (a.cmd == "schedule" and a.action in ("remove", "status", "report")) \
@@ -914,6 +922,7 @@ def _main(argv=None):
         except OSError:
             pass
     exempt = (a.cmd in ("config", "delivery", "diagnose", "health") or (a.cmd == "schedule" and a.action in ("remove", "status", "report"))
+              or (a.cmd == "watchdog" and not a.watch)
               or (a.cmd == "demo" and a.replay))   # these must work when the file is broken or a value is wrong
     file_ok = exempt and not (a.cmd == "config" and a.action != "path")   # `config show/set/unset` need a readable file
     if broken is not None and not file_ok:
@@ -927,10 +936,21 @@ def _main(argv=None):
             print("kimeru: fix it with `kimeru config set <setting> <value>` (or unset the environment variable)", file=sys.stderr)
             return 2
 
-    if a.cmd in ("health", "evening", "risks", "impact", "followup", "preferences"):
+    if a.cmd == "watchdog":
+        return watchdog.run(out, a)
+
+    if a.cmd == "daily" and a.restart_on_error:
+        if a.once or a.idle_token or a.interval < 1 or argv_list.count("--restart-on-error") != 1:
+            print("自動再起動は継続運転で --restart-on-error を 1 回だけ指定してください。", file=sys.stderr)
+            return 2
+        return watchdog.supervise(out, argv_list)
+
+    if a.cmd in ("health", "evening", "risks", "impact", "quality", "followup", "preferences", *projects.COMMANDS):
         from . import guidance, health, impact, overview, promises
         try:
-            if a.cmd == "health":
+            if a.cmd in projects.COMMANDS:
+                text = projects.dispatch(out, a)
+            elif a.cmd == "health":
                 text = health.render(out)
             elif a.cmd == "evening":
                 text = overview.evening(out)
@@ -938,8 +958,12 @@ def _main(argv=None):
                 text = overview.risks(out)
             elif a.cmd == "impact":
                 text = impact.render(out, hourly_yen=a.hourly_yen)
+            elif a.cmd == "quality":
+                text = quality.render(out, a)
             elif a.cmd == "followup" and a.reminded is not None:
                 text = promises.mark_reminded(out, str(a.reminded))
+            elif a.cmd == "followup" and a.unrelated is not None:
+                text = promises.mark_unrelated(out, str(a.unrelated))
             elif a.cmd == "followup":
                 text = (promises.followup_text(out) if a.answered is None
                         else promises.mark_answered(out, str(a.answered)))
@@ -1289,17 +1313,26 @@ def _main(argv=None):
         from . import daily
         ado = (a.ado_org, a.ado_project) if a.ado_org and a.ado_project else None
         from . import tryout
-        while True:
-            if tryout.is_try_folder(out) or tryout.is_try_folder(Path(a.inbox)):   # a try run wrote here while the loop ran
-                print(f"kimeru: 体験（try）の記録フォルダになったので止めました（{out}）", file=sys.stderr)
+        with fsutil.exclusive(out / "daily-run.lock", stale_sec=max(86400, a.interval * 2)) as locked:
+            if not locked:
+                print("同じ記録先で daily が実行中です。重複起動を中止しました。", file=sys.stderr)
                 return 2
-            r = daily.cycle(out, a.inbox, gs, be, pbs, process, send=a.send, ado=ado,
-                            subscription=a.subscription, brief_hour=a.brief_hour, budget=a.interval, real=True)
-            print(datetime.now().strftime("%H:%M"), json.dumps(r, ensure_ascii=False), flush=True)
-            if a.once:   # non-zero when a step failed, so Task Scheduler's "last result" shows it
-                failed = any(isinstance(v, str) and v.startswith("error:") for v in r.values())
-                return 1 if failed or r.get("waiting") else 0
-            time.sleep(a.interval)
+            while True:
+                fsutil.refresh(out / "daily-run.lock")
+                if tryout.is_try_folder(out) or tryout.is_try_folder(Path(a.inbox)):
+                    print(f"kimeru: 体験（try）の記録フォルダになったので止めました（{out}）", file=sys.stderr)
+                    return 2
+                r = daily.cycle(out, a.inbox, gs, be, pbs, process, send=a.send, ado=ado,
+                                subscription=a.subscription, brief_hour=a.brief_hour, budget=a.interval, real=True)
+                print(datetime.now().strftime("%H:%M"), json.dumps(r, ensure_ascii=False), flush=True)
+                if a.once:
+                    failed = any(isinstance(v, str) and v.startswith("error:") for v in r.values())
+                    return 1 if failed or r.get("waiting") else 0
+                fsutil.refresh(out / "daily-run.lock")
+                if a.idle_token:
+                    watchdog.idle(out, a.idle_token, a.interval, r)
+                else:
+                    time.sleep(a.interval)
     if a.cmd == "run":
         rc = 0
         for f in a.files:   # a file that is not an event is named and skipped: the other files are still judged
@@ -1425,7 +1458,7 @@ def config_cmd(a):
 TASK = "kimeru-daily"
 # commands that never write records into --out (the demo manages its own mark)
 READ_ONLY = ("demo", "validate", "config", "report", "digest", "push", "diagnose", "memory", "owed", "replay",
-             "health", "evening", "risks", "impact", "--help")
+             "health", "watchdog", "evening", "risks", "impact", "quality", "changes", "meeting", "handover", "workload", "--help")
 SCHEDULE_SENDS_NOTE = ("note: このタスクは自分とのチャットへ実際に投稿します（daily --once --send）。"
                        "貼り付けだけにしたいときは手動で daily --once を使ってください。"
                        "止めるときは python -m kimeru schedule remove")

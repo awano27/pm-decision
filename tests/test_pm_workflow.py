@@ -104,6 +104,32 @@ class Workflow(unittest.TestCase):
             self.assertIn(fragment, text)
         self.assertNotIn("PRIVATE", text)
 
+    def test_evening_keeps_all_urgent_and_respects_hold_until(self):
+        later = (self.now + timedelta(days=4)).replace(tzinfo=None).isoformat()
+        cases = {"1": dict(ask_back_item("held"), held_until=later), "2": ask_back_item()}
+        write_items(self.out, cases)
+        text = overview.evening(self.out, self.now)
+        self.assertIn("次回は「#2", text)
+        self.assertIn("指定日まで保留 1 件", text)
+        self.assertNotIn("次回は「#1", text)
+        write_items(self.out, {"1": cases["1"]})
+        held = overview.evening(self.out, self.now)
+        self.assertNotIn("から着手", held)
+        self.assertNotIn("持ち越しはありません", held)
+        self.assertIn("次回は「#1", overview.evening(self.out, self.now + timedelta(days=4)))
+        for n in range(3, 8):
+            item = ask_back_item()
+            item["record"]["attn"] = {"urgent": True}
+            cases[str(n)] = item
+        cases["3"].update(status="held", held_until=later)
+        write_items(self.out, cases)
+        text = overview.evening(self.out, self.now)
+        for n in range(3, 8):
+            self.assertIn(f"【緊急】#{n}", text)
+        self.assertIn("次回は「【緊急】#4", text)
+        self.assertIn("#2", text)
+        self.assertNotIn("次回は「【緊急】#3", text)
+
     def test_mixed_messages_preserve_positive_urgent_evidence(self):
         self.log("decisions.jsonl", self.event("meeting.item", "meeting", item="[PJ:Alpha] 納期は来週"),
                  dict(self.event("teams.chat", "QA", text="[PJ:Alpha] 前件は解消済、別の障害で停止中"),

@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from pathlib import Path
 
-from . import attention, autorun, brief, fsutil, learn, plan, promises, risks as risk_scan, stats, work
+from . import attention, autorun, brief, fsutil, hold, learn, plan, promises, risks as risk_scan, stats, work
 
 
 def _now(now):
@@ -72,6 +72,14 @@ def _due(it):
                 and s.get("id") not in done), default=None)
 
 
+def deferred_until(item, now):
+    """The same local clock as hold.resurface, without changing approval state."""
+    until = hold._parse(item.get("held_until")) if item.get("status") == "held" else None
+    if until and hold._local(until) > hold._local(now):
+        return hold._local(until)
+    return None
+
+
 def evening(out, now=None, report=None):
     """Count unique events/cases. An OK, a sent reply and finished work are independent facts."""
     now = _now(now)
@@ -98,18 +106,27 @@ def evening(out, now=None, report=None):
     pending = {n for n, it in items.items() if it.get("status") in ("pending", "held")}
     open_work = {n for n, it in items.items() if it.get("status") == "approved"
                  and (it.get("work") or {}).get("state") != "done"}
-    waits = ({str(r["n"]) for group in promises._followups(items, rows, today) for r in group}
+    waits = ({str(r["n"]): r for group in promises._followups(items, rows, today) for r in group}
              if promises.enabled() else None)
     priorities = []
+    deferred = []
+    urgent_holds = []
     overdue = 0
     for n in pending | open_work:
         item = items[n]
         record = item.get("record") or {}
         due = _due(item) if n in open_work else None
         urgent = attention.recorded_urgent(record)
+        until = deferred_until(item, now)
+        if until:
+            deferred.append((until, int(n)))
+            if urgent:
+                urgent_holds.append((until, int(n)))
+            continue
         late = bool(due and due < today)
         overdue += int(late)
-        action = ("判断・文面を確認" if n in pending else "回答の有無を確認" if waits and n in waits
+        action = ("判断・文面を確認" if n in pending else "回答候補を確認" if waits and waits.get(n, {}).get("candidate")
+                  else "回答の有無を確認" if waits and n in waits
                   else "障害要因を確認" if (item.get("work") or {}).get("state") == "blocked" else "進捗を確認")
         kind = risk_scan.SOURCES.get(record.get("event_kind"), "案件")
         label = ("【緊急】" if urgent else "") + ("【期限超過】" if late else "")
@@ -125,14 +142,24 @@ def evening(out, now=None, report=None):
     lines.extend([f"本日　判断した入力 {len(judged)} 件 / 承認・却下 {len(decided)} 件 / 返信確認 {len(replied)} 件 / 作業完了 {len(done)} 件",
                   f"持ち越し　確認待ち {len(pending)} 件 / 承認後の完了未確認 {len(open_work)} 件（期限超過 {overdue} 件） / 回答待ち {answer}",
                   "次の優先事項"])
-    lines.extend(f"{index}. {text}" for index, (_, text) in enumerate(sorted(priorities)[:3], 1))
+    priorities.sort()
+    limit = sum(not key[0] for key, _ in priorities) + 3
+    lines.extend(f"{index}. {text}" for index, (_, text) in enumerate(priorities[:limit], 1))
     if not priorities:
-        lines.append("登録案件に持ち越しはありません。")
+        lines.append("現在着手できる案件はありません。" if deferred else "登録案件に持ち越しはありません。")
+    if deferred:
+        first, number = min(deferred)
+        lines.append(f"指定日まで保留 {len(deferred)} 件（次の再表示 #{number} {first:%m/%d %H:%M}）")
+        lines.extend(f"【緊急】#{n}　保留中（再表示 {dt:%m/%d %H:%M}）" for dt, n in sorted(urgent_holds))
     flags = _risk_lines(out, now, rows, items)
     if flags:
         lines.extend([f"横断リスク候補 {len(flags)} 件（全件は kimeru risks）", *flags[:2]])
+    from . import projects
+    change = projects.alert(out, items, rows, now)
+    if change:
+        lines.append(change)
     lines.extend(["日報案", f"本日は {len(judged)} 件の入力を処理し、{len(done)} 件の作業完了を記録しました。",
-                  f"次回は「{min(priorities)[1]}」から着手します。" if priorities else "次回は新着の確認から始めます。"])
+                  f"次回は「{priorities[0][1]}」から着手します。" if priorities else "次回は新着の確認から始めます。"])
     if flags:
         lines.append("複数の情報源で気になる兆候があり、担当者に状況を確認する予定です。")
     return "\n".join(lines)

@@ -1489,6 +1489,10 @@ if ($Action -eq 'read') {
           $nums = @([regex]::Matches($Matches[1], '\d+') | ForEach-Object { $_.Value })
           $entry = 'U:' + ($nums -join ',')
         }
+        elseif ($l -match '^\[kimeru 回答候補 #(\d+) ([0-9a-f]{16})\]') {
+          # A review card binds only 回答/別件 to a specific observed reply. Never an approval post.
+          $entry = 'Q:{0}:{1}' -f $Matches[1], $Matches[2]
+        }
         elseif ($l -match '^\[kimeru 期限((?:\s+#\d+)+)\]') {
           # the deadline post of the day (R30, work.py): "K:3,5" for "[kimeru 期限 #3 #5]". Not an approval post: a work reply below it counts
           # (notify.fresh_work); the numbers are the only thing kept
@@ -1530,6 +1534,9 @@ if ($Action -eq 'read') {
           $c = '保留 {0} {1}' -f $Matches[1], $Matches[2]
           $entry = "R:" + $c
           if (-not $seen.ContainsKey($c)) { $seen[$c] = 1; $replies.Add($c) }
+        }
+        elseif ($l.Normalize([Text.NormalizationForm]::FormKC) -match '^(回答|別件)\s*#?([1-9][0-9]*)\s*[.。!！]*$') {
+          $entry = 'R:{0} {1}' -f $Matches[1], $Matches[2]
         }
         elseif ($l.Normalize([Text.NormalizationForm]::FormKC) -match '^(着手|完了)\s*#?(\d+)(?:\s+(\d+))?\s*[.。!！]*$') {
           # R30 (notify.parse_work, promises=1): `着手 N`, `完了 N` and `完了 N k` (step k of the plan) are handed back as they are

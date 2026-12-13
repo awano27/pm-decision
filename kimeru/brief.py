@@ -659,6 +659,10 @@ def build(out, backend, top=TOP, now=None, date=None, since=None):
         section = owed.brief_section(out, now=now)
         if section:
             text += "\n" + section
+    from . import projects
+    change = projects.brief_alert(out, now)
+    if change:
+        text += "\n" + change
     # Progress is a local, explicit fact (or Unknown for legacy approvals). It is
     # appended separately and does not create another model/ranking call.
     if unfinished:

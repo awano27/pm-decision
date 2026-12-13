@@ -51,7 +51,8 @@ promises と sent_watch は既存の設定に従います。回答の関連付�
 朝は緊急案件を先に表示し、通常案件は期限超過を優先します。
 Teams の自分とのチャットで「詳細 12」のように案件番号を指定し、判断理由と推奨案を確認します。
 17 時以降の運転では記録先の evening.txt に日報案を保存します。送信はしません。
-終了時の report.html でも稼働状況、日報案、横断リスク候補、業務効果を確認できます。
+終了時の report.html では、案件の検索、絞り込み、期限順の並べ替え、返信案のコピーができます。
+稼働状況、日報案、横断リスク候補、業務効果、判断品質も確認できます。
 
 コマンドを使うときは、起動時に表示された「コード」の場所で別の PowerShell を開きます。
 「記録」の場所が D:\KimeruData なら、例えば次のように入力します。
@@ -59,7 +60,9 @@ Teams の自分とのチャットで「詳細 12」のように案件番号を�
     python -m kimeru --out "D:\KimeruData" health
 
 埋め込み Python のときは python の代わりに .\.python\python.exe を使います。
-health を followup、preferences、evening、risks、impact に置き換えると各項目を確認できます。
+health を followup、preferences、evening、risks、impact、changes、workload、quality に置き換えると各項目を確認できます。
+別の画面で watchdog --watch を実行すると更新の遅れを監視します。監視終了はその画面で Ctrl+C です。
+回答候補を表示する設定では、候補カードの下に「回答 12」または「別件 12」のように返信します。
 詳細は docs\usage.md の「日中の確認と終業時の振り返り」を参照してください。
 
 5　終了して以前の運用に戻す

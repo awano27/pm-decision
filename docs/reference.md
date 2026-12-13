@@ -19,12 +19,20 @@ python -m kimeru owed                              # 返事の借り: 自分が�
 python -m kimeru pull teams|ado|alerts --inbox inbox    # ado: --org <組織 or URL> [--project <名前>] [--login]
 python -m kimeru brief [--post [--send]]
 python -m kimeru health                            # 直近の運転状況、最終正常時刻、未処理
-python -m kimeru followup [--answered N | --reminded N]  # 回答受領またはチャット別の再確認を記録
+python -m kimeru followup [--answered N | --unrelated N | --reminded N]  # 受領、別件、チャット別の再確認
+python -m kimeru watchdog [--watch [--notify]] [--hours 08:00-18:00] [--weekends] [--grace-minutes 15] [--stale-minutes 15] [--poll-seconds 60]
+python -m kimeru project NAME [--case N [--decision TEXT] [--reason TEXT] [--constraint TEXT] [--assumption TEXT] [--watch WORD]]
+python -m kimeru project NAME --case N --clear   # ローカルの本人メモを解除
+python -m kimeru changes                         # 判断の前提の変更候補
+python -m kimeru meeting NAME [--since YYYY-MM-DD] [--title TEXT]
+python -m kimeru workload [--project NAME]
+python -m kimeru handover [--project NAME] [--write FILE.md]
+python -m kimeru quality [--data AFTER.jsonl [--compare BEFORE.jsonl]]
 python -m kimeru preferences [--enable KEY | --disable KEY]  # 個人の判断基準の候補と採用・解除
 python -m kimeru risks                             # 過去 7 日の横断リスク候補
 python -m kimeru evening                           # 今日の実績と日報案
 python -m kimeru impact [--hourly-yen 金額]         # 当月の業務効果、任意の時間単価
-python -m kimeru daily [--once] [--send]
+python -m kimeru daily [--once | --restart-on-error] [--send]
 python -m kimeru schedule install|remove|status   # タスクスケジューラ（管理者権限不要）（remove は install が保存した設定も戻す。`--keep-settings` で戻さない）
 python -m kimeru push test|status                 # 通知の経路（iPhone 用）の試験と状態（[docs](push-notification.md)）
 python -m kimeru notify [--send]                   # 確認待ちを自分とのチャットへ（--send なしは貼り付けだけ）

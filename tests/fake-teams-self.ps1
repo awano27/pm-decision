@@ -59,6 +59,7 @@ switch ($Action) {
       if ($first -match '^\[kimeru #(\d+)\]') { $c = "P:" + $Matches[1] }
       elseif ($first -match '^\[kimeru 詳細 #(\d+)\]') { $c = "D:" + $Matches[1] }
       elseif ($first -match '^\[kimeru 未送信((?:\s+#\d+)+)\]') { $nums = @([regex]::Matches($Matches[1], '\d+') | ForEach-Object { $_.Value }); $c = 'U:' + ($nums -join ',') }
+      elseif ($first -match '^\[kimeru 回答候補 #(\d+) ([0-9a-f]{16})\]') { $c = 'Q:{0}:{1}' -f $Matches[1], $Matches[2] }
       elseif ($first -match '^\[kimeru 期限((?:\s+#\d+)+)\]') { $nums = @([regex]::Matches($Matches[1], '\d+') | ForEach-Object { $_.Value }); $c = 'K:' + ($nums -join ',') }
       elseif ($first -match '^\[kimeru 試験 #(\d+)\]') { $c = "T:" + $Matches[1] }
       elseif ($first -match '^\[kimeru 試験 実行 #(\d+)(?:\s+(\d+))?\]') { $c = 'TX:{0}:{1}' -f $Matches[1], $(if ($Matches[2]) { [int]$Matches[2] } else { 0 }) }
@@ -75,6 +76,7 @@ switch ($Action) {
       elseif ($first.Normalize([Text.NormalizationForm]::FormKC) -match '^違う\s*#?(\d+)(?:\s+(\d+))?$') { $c = if ($Matches[2]) { 'R:違う {0} {1}' -f $Matches[1], $Matches[2] } else { 'R:違う {0}' -f $Matches[1] } }
       elseif ($first.Normalize([Text.NormalizationForm]::FormKC) -match '^(正しい|違う)\s*S(\d+)$') { $c = 'R:{0} S{1}' -f $Matches[1], $Matches[2] }
       elseif ($first.Normalize([Text.NormalizationForm]::FormKC) -match '^送る\s*#?(\d+)\s*[.。!！]*$') { $c = 'R:送る {0}' -f $Matches[1] }
+      elseif ($first.Normalize([Text.NormalizationForm]::FormKC) -match '^(回答|別件)\s*#?([1-9][0-9]*)\s*[.。!！]*$') { $c = 'R:{0} {1}' -f $Matches[1], $Matches[2] }
       elseif ($first.Normalize([Text.NormalizationForm]::FormKC) -match '^送った\s*#?(\d+)\s*[.。!！]*$') { $c = 'R:送った {0}' -f $Matches[1] }
       if ($c -and ($tl.Count -eq 0 -or $tl[$tl.Count - 1] -ne $c)) { $tl.Add($c) }
     }

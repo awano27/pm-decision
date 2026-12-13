@@ -27,6 +27,15 @@ class DashboardTests(unittest.TestCase):
     def board(self, items):
         return dashboard.render(self.out, items, {n: f"DETAILS-{n}" for n in items}, now=self.now)
 
+    def test_japanese_date_with_ascii_only_strftime(self):
+        class AsciiDateTime(datetime):
+            def strftime(self, fmt):
+                fmt.encode("ascii")
+                return super().strftime(fmt)
+
+        self.now = AsciiDateTime(2026, 2, 5, 12).astimezone()
+        self.assertIn("2026年02月05日", self.board({"8": ask_back_item("approved")}))
+
     def test_urgency_precedes_overdue_and_hold_while_done_and_closed_do_not_contribute(self):
         overdue = dict(ask_back_item("approved"), work={"state": "in_progress", "due": "2026-12-12"})
         urgent = ask_back_item()

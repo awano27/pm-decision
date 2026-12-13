@@ -141,7 +141,7 @@ def render(out, items, flows, now=None):
     if other:
         other = "<h2>その他の記録（一覧の集計対象外）</h2>" + other
     return ("<section id='board' aria-labelledby='board-title'><h2 id='board-title'>案件一覧</h2>"
-            f"<p class='note'>{now:%Y年%m月%d日} 作成時点の全件集計 ・ 各件数には重なりがあります</p>"
+            f"<p class='note'>{now.year:04d}年{now.month:02d}月{now.day:02d}日 作成時点の全件集計 ・ 各件数には重なりがあります</p>"
             + warning + "<div class='board-stats'>" + "".join(cards) + "</div>"
             "<div id='board-controls' hidden><div class='board-fields'>" + filters + "</div>"
             f"<div class='board-tools'><output aria-live='polite' id='board-count'>{len(rows)} 件</output>"

@@ -21,7 +21,7 @@ python -m kimeru brief [--post [--send]]
 python -m kimeru health                            # 直近の運転状況、最終正常時刻、未処理
 python -m kimeru followup [--answered N | --unrelated N | --reminded N]  # 受領、別件、チャット別の再確認
 python -m kimeru watchdog [--watch [--notify]] [--hours 08:00-18:00] [--weekends] [--grace-minutes 15] [--stale-minutes 15] [--poll-seconds 60]
-python -m kimeru project NAME [--case N [--decision TEXT] [--reason TEXT] [--constraint TEXT] [--assumption TEXT] [--watch WORD]]
+python -m kimeru project NAME [--case N [--decision TEXT] [--reason TEXT] [--constraint TEXT] [--assumption TEXT] [--watch WORD] [--review-until YYYY-MM-DD|off]]
 python -m kimeru project NAME --case N --clear   # ローカルの本人メモを解除
 python -m kimeru changes                         # 判断の前提の変更候補
 python -m kimeru meeting NAME [--since YYYY-MM-DD] [--title TEXT]

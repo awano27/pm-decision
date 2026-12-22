@@ -1,0 +1,297 @@
+// Records are deliberately independent of CLI approvals and of any browser storage.
+const Notebook = (() => {
+  'use strict';
+
+  const format = 'kimeru-notebook';
+  const maxBytes = 8 * 1024 * 1024;
+  const states = {draft:'下書き', sent:'送信確認済み', unknown:'送信不明'};
+  const answers = {none:'追跡なし', waiting:'回答待ち', answered:'回答受領済み'};
+  const choices = {checking:'確認中', postponed:'延期を決定', kept:'予定を維持', unrelated:'別件'};
+  const edits = {edited:'記録を更新', replaced:'決定を置き換え', cancelled:'決定を取り消し', ended:'有効期限を終了'};
+  const labels = {...choices, ...edits};
+  const statuses = {active:'有効', postponed:'延期決定', cancelled:'取り消し済み', ended:'期限終了'};
+
+  function today(now = new Date()) {
+    return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+  }
+  function requireThat(value, message = '記録の形式が正しくありません。Kimeruから書き出したJSONを選んでください。') {
+    if (!value) throw new Error(message);
+  }
+  function object(value) {
+    requireThat(value && typeof value === 'object' && !Array.isArray(value));
+    return value;
+  }
+  function string(value = '', required = false) {
+    requireThat(typeof value === 'string' && value.length <= 20000 && (!required || value.trim()));
+    return value.trim();
+  }
+  function yesNo(value) {
+    requireThat(typeof value === 'boolean');
+    return value;
+  }
+  function oneOf(value, options) {
+    requireThat(typeof value === 'string' && Object.prototype.hasOwnProperty.call(options, value));
+    return value;
+  }
+  function day(value) {
+    if (value === '') return value;
+    requireThat(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value, '日付を確認してください。');
+    return value;
+  }
+  function timestamp(value) {
+    requireThat(typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value);
+    return value;
+  }
+  function contact(raw) {
+    const c = object(raw);
+    const state = oneOf(c.state, states);
+    const answer = oneOf(c.answer, answers);
+    requireThat(state === 'sent' || answer === 'none', '回答を追跡するには、まず送信履歴を確認してください。');
+    const result = {to:string(c.to,true), text:string(c.text), state, done:yesNo(c.done), answer};
+    if (c.followup) result.followup = oneOf(c.followup, choices);
+    if (c.thread !== undefined) {
+      requireThat(typeof c.thread === 'string' && /^[a-f0-9]{32}$/.test(c.thread));
+      result.thread = c.thread;
+    }
+    return result;
+  }
+  function promise(raw) {
+    const p = object(raw);
+    return {who:string(p.who), to:string(p.to), what:string(p.what,true), due:string(p.due),
+      condition:string(p.condition), done:yesNo(p.done), mine:yesNo(p.mine)};
+  }
+  function list(items, parse) {
+    requireThat(Array.isArray(items));
+    return items.map(parse);
+  }
+  // Parse known fields only, including historical snapshots. Never merge untrusted JSON into a model.
+  function fields(raw) {
+    const r = object(raw);
+    const row = {project:string(r.project), content:string(r.content), reason:string(r.reason),
+      assumption:string(r.assumption), evidence:string(r.evidence), source:string(r.source),
+      until:day(r.until), tracked:yesNo(r.tracked), status:oneOf(r.status,statuses),
+      contacts:list(r.contacts,contact), promises:list(r.promises,promise)};
+    requireThat(row.content || row.contacts.length || row.promises.length, '決定・連絡・約束を少なくとも1つ入力してください。');
+    requireThat(!row.tracked || row.content, '追跡する決定を入力してください。');
+    return row;
+  }
+  function logEntry(raw) {
+    const e = object(raw);
+    const item = {at:timestamp(e.at), action:oneOf(e.action,labels), reason:string(e.reason)};
+    if (item.action in choices) {
+      requireThat(typeof e.key === 'string' && /^[a-f0-9]{64}$/.test(e.key));
+      return {...item, key:e.key, news:string(e.news)};
+    }
+    return {...item, before:fields(e.before)};
+  }
+  function parseRecord(raw) {
+    const r = object(raw);
+    requireThat(typeof r.id === 'string' && /^[a-f0-9]{32}$/.test(r.id));
+    return {id:r.id, created:timestamp(r.created), ...fields(r), history:list(r.history,logEntry)};
+  }
+  const hex = bytes => Array.from(bytes, n=>n.toString(16).padStart(2,'0')).join('');
+  const newId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+  function create(input) {
+    return {id:newId(), created:new Date().toISOString(),
+      ...fields({project:'',content:'',tracked:false,until:'',contacts:[],promises:[],...input,status:'active'}), history:[]};
+  }
+  function active(row, date = today()) {
+    return !!row.content && row.tracked && row.status === 'active' && (!row.until || row.until >= date);
+  }
+  function status(row, date = today()) {
+    if (!row.content) return '連絡・約束';
+    if (row.status !== 'active') return statuses[row.status];
+    if (row.until && row.until < date) return '期限終了';
+    return row.tracked ? '追跡中' : '追跡なし';
+  }
+  function title(row) {
+    return row.content || row.promises[0]?.what || (row.contacts[0].to + 'への連絡');
+  }
+  function edit(row, input, action = 'edited', reason = '', forgetOriginal = action === 'edited') {
+    oneOf(action,edits);
+    const next = fields({...input, status:action === 'replaced' ? 'active' : action === 'edited' ? row.status : action});
+    const before = fields(row);
+    if (JSON.stringify(next) === JSON.stringify(before) && action === 'edited') return row;
+    const history = [...row.history,{at:new Date().toISOString(),action,reason:string(reason),before}];
+    // Clearing the original must not leak it through a previous version on a later full export.
+    const clear = forgetOriginal && before.source && !next.source;
+    return {...row, ...next, history:clear ? history.map(e=>e.before?.source === before.source
+      ? {...e,before:{...e.before,source:''}} : e) : history};
+  }
+  // A comparison key lets a notebook omit the incoming text without losing "already reviewed".
+  async function key(row, news) {
+    const normalized = news.normalize('NFKC').replace(/\s+/gu,'').replace(/[。.!！]+$/u,'');
+    requireThat(normalized, '新着の内容を入力してください。');
+    const bytes = new TextEncoder().encode(row.id + '\n' + normalized);
+    return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+  }
+  function latest(row) {
+    const actions = new Map();
+    for (const e of row.history) {
+      if (e.action === 'replaced') actions.clear();
+      else if (e.key) actions.set(e.key,e);
+    }
+    return actions;
+  }
+  const seen = (row, key) => latest(row).get(key);
+  const pending = row => Array.from(latest(row).values()).filter(e => e.action === 'checking');
+  // Only a draft explicitly created as a follow-up shares a thread with a send.
+  // Never combine independent contacts just because their display names are equal.
+  function outreach(row) {
+    const groups = new Map();
+    for (const [index,c] of row.contacts.entries()) {
+      const key = c.thread ? c.thread + ':' + c.to : index;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({contact:c,index});
+    }
+    const result = [];
+    for (const items of groups.values()) {
+      const uncertain = items.find(item=>item.contact.state === 'unknown');
+      const sent = items.slice().reverse().find(item=>item.contact.state === 'sent');
+      const drafts = items.filter(item=>item.contact.state === 'draft');
+      if (uncertain) result.push(uncertain);
+      else if (sent && drafts.length <= 1) {
+        result.push({...sent,saved:drafts[0]?.contact,draftIndex:drafts[0]?.index});
+      } else result.push(...items);
+    }
+    return result;
+  }
+  function judge(row, review, date = today(), drafts = new Map()) {
+    requireThat(active(row,date), 'この決定は追跡の対象外です。');
+    const action = oneOf(review.action,choices);
+    const previous = seen(row, review.key);
+    requireThat(!previous || (previous.action === 'checking' && action !== 'checking'), '同じ新着をすでに確認しています。');
+    const event = logEntry({...review, action, at:new Date().toISOString()});
+    let updated = row;
+    if (drafts.size) {
+      requireThat(action !== 'unrelated');
+      const contacts = [...row.contacts];
+      const plans = new Map(outreach(row).map(item=>[item.index,item]));
+      for (const [index,text] of drafts) {
+        const plan = plans.get(index);
+        requireThat(plan && plan.contact.state !== 'unknown');
+        const old = plan.contact;
+        const draft = {to:old.to, state:'draft', text:string(text,true), followup:action, done:false, answer:'none'};
+        // Keep the prior send (and any open wait) separate. An unsent draft can be revised in place.
+        if (old.state === 'sent') {
+          draft.thread = old.thread || newId();
+          contacts[index] = {...old,thread:draft.thread};
+          contacts[plan.draftIndex ?? contacts.length] = draft;
+        } else contacts[index] = draft;
+      }
+      updated = edit(row,{...row,contacts},'edited','見直し後の下書きを記録');
+    }
+    return {...updated, status:action === 'postponed' ? 'postponed' : row.status, history:[...updated.history,event]};
+  }
+  function queues(rows, date = today()) {
+    const review = [], mine = [], waiting = [];
+    for (const row of rows) {
+      if (active(row,date)) review.push({row, pending:pending(row).length});
+      row.promises.forEach((p,i) => { if (p.mine && !p.done) mine.push({row, item:p, index:i}); });
+      row.contacts.forEach((c,i) => { if (c.state === 'sent' && c.answer === 'waiting') waiting.push({row,item:c,index:i}); });
+    }
+    return [review.sort((a,b) => b.pending-a.pending),mine,waiting];
+  }
+  function instructions(c, action, row, saved) {
+    if (action === 'unrelated') return null;
+    if (c.state === 'unknown') return {label:'先に送信履歴を確認', text:'', hint:'送信の有無が分かるまで、再送や訂正を控えてください。'};
+    const topic = row.content.match(/公開|リリース|納品|出荷|移行|検収|提供開始/)?.[0] || '';
+    const schedule = topic ? topic + 'の予定' : '本件の予定';
+    const sent = c.state === 'sent';
+    const previous = saved || (!sent && c);
+    if (previous?.followup === action && previous.text)
+      return {label:'記録済みの下書き', hint:'前の文案です。今回の状況と合っているか確認してください。', text:previous.text};
+    if (action === 'kept') {
+      return sent
+        ? {label:'状況説明案', hint:'変更がなければ訂正は不要です。必要な場合のみお使いください。',
+           text:schedule + 'は維持することにしました。'}
+        : {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。',
+           text:c.followup ? schedule + 'は維持することにしました。' : c.text};
+    }
+    const changed = action === 'postponed';
+    if (sent) {
+      return changed
+        ? {label:'訂正案',hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。',
+           text:schedule + 'を変更し、延期することにしました。'}
+        : {label:'状況説明案', hint:'延期を決める前に、どの条件を伝えていたか確認してください。',
+           text:schedule + 'について、変更の影響を確認中です。'};
+    }
+    return {label:'下書きを保留・修正',hint:'元の下書きは送らず、必要なら次の文案に差し替えてください。',
+      text:(changed ? (topic || '本件') + 'の延期が決まりました。' : schedule + 'への影響を確認中です。') +
+        '日程に合わせた作業は、いったんお待ちください。'};
+  }
+
+  function read(text) {
+    requireThat(new TextEncoder().encode(text).length <= maxBytes, 'JSONは8 MB以内に分けてください。');
+    let data;
+    try { data = JSON.parse(text.replace(/^\uFEFF/,'')); }
+    catch { throw new Error('JSONを読み取れません。ファイルの内容をご確認ください。'); }
+    requireThat(object(data).format === format && data.version === 1);
+    const records = list(data.records, parseRecord);
+    requireThat(records.length > 0 && new Set(records.map(r => r.id)).size === records.length);
+    for (const row of records) ensureFits(row);
+    return records;
+  }
+  function ensureFits(row) {
+    const json = JSON.stringify({format,version:1,records:[row]},null,2) + '\n';
+    requireThat(new TextEncoder().encode(json).length <= maxBytes,
+      'この記録だけで8 MBを超えます。今の記録を書き出し、新規の記録に分けてください。');
+  }
+  function dump(rows, selected, includeText = false) {
+    const ids = new Set(selected);
+    const records = rows.filter(row => ids.has(row.id)).map(parseRecord);
+    requireThat(records.length, '書き出す記録を選んでください。');
+    function removeText(fields) {
+      fields.source = '';
+      fields.contacts.forEach(c => { c.text = ''; });
+    }
+    if (!includeText) for (const row of records) {
+      removeText(row);
+      for (const e of row.history) {
+        if (e.before) removeText(e.before);
+        if (e.key) e.news = '';
+      }
+    }
+    const text = JSON.stringify({format,version:1,records},null,2) + '\n';
+    requireThat(new TextEncoder().encode(text).length <= maxBytes, '8 MBを超えます。記録を分けて書き出してください。');
+    return text;
+  }
+  // Escape user-provided Markdown too. A rendered note must not introduce embedded images or HTML.
+  function markdown(rows) {
+    const lines = ['# Kimeru の記録',''];
+    const escape = text => text.replace(/[\\\x60*_[\]{}()#+.!|~<>$&=-]/g,'\\$&').replace(/[\r\n]+/g,' ');
+    const line = (name,value) => { if (value) lines.push('- **' + name + '**　' + escape(value)); };
+    function describe(row) {
+      line('案件',row.project);
+      line('決定',row.content);
+      line('理由',row.reason);
+      line('前提',row.assumption);
+      line('根拠',row.evidence);
+      line('受け取った文章',row.source);
+      line('見直し期限',row.until);
+      for (const c of row.contacts) {
+        line('連絡', [c.to,c.followup && choices[c.followup]+'後の連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
+      }
+      for (const p of row.promises) {
+        line('約束',[p.done ? '完了' : '未完了', p.mine ? '自分が返す' : '',p.who,
+          p.to && p.to+'へ',p.what,p.due && '期限 '+p.due,p.condition && '条件 '+p.condition].filter(Boolean).join(' ・ '));
+      }
+    }
+    for (const [i,row] of rows.entries()) {
+      lines.push('## ' + (i+1) + '　' + status(row),'');
+      line('記録日時',row.created);
+      describe(row);
+      for (const e of row.history) {
+        lines.push('', '### ' + labels[e.action] + '　' + e.at, '');
+        line('判断の理由',e.reason);
+        line('新着',e.news);
+        if (e.before) { lines.push('', '**変更前**', ''); describe(e.before); }
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+  return {today,states,answers,choices,labels,create,edit,active,status,title,key,seen,pending,judge,queues,
+    outreach,instructions,read,dump,markdown,maxBytes,ensureFits};
+})();

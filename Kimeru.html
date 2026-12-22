@@ -1,0 +1,2165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'sha256-+E/GLLztvA5wcFzSJ+/OM+uoxflQcfitytRA0p3nsOw='; script-src 'sha256-uSOy0OnNmvIG2McbX9uwU623oXw36TqMK5Ja8Lw7s3c='">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<title>Kimeru | 返信と決定の確認</title>
+<!-- Generated from web/ by tools/build_offline.py. MIT License. -->
+<style>
+/* A desk for two documents. Labels, icons and line work carry state in addition to colour. */
+:root {
+  --paper: #f5f7f5;
+  --ink: #172f30;
+  --muted: #536968;
+  --green: #00695b;
+  --deep: #004e44;
+  --wash: #e7f5ef;
+  --line: #d5dfdb;
+  --rule: #e4ebe7;
+  --warn: #86500c;
+  --warm: #fff2d8;
+  --danger: #a53224;
+  font: 16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, h4, p, fieldset, dl, dd, ol { margin: 0; }
+body { min-width: 0; overflow-wrap: anywhere; }
+button, input, textarea, select { color: inherit; font: inherit; }
+button, select, summary, label.checkbox, input[type=checkbox], input[type=file] { cursor: pointer; }
+button, summary, input, textarea, select, .skip { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #0771bb; outline-offset: 3px; }
+:focus:not(:focus-visible), [tabindex="-1"]:focus { outline: none; }
+button, input, select, textarea { border-radius: 9px; }
+button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; min-height: 44px; padding: 9px 17px;
+  background: transparent; border: 1px solid transparent; font-size: .94rem;
+  font-weight: 650; line-height: 1.45; text-align: center;
+  transition: background .15s, box-shadow .15s, border-color .15s;
+}
+button:hover:not(:disabled) { background: #eaf1ed; }
+button:disabled { cursor: default; color: #738280; background: #f7f9f8; border-color: var(--line); box-shadow: none; }
+.primary, .danger { color: #fff; background: var(--green); padding-inline: 22px; box-shadow: 0 2px 3px #00554716; }
+button.primary:hover:not(:disabled) { background: var(--deep); }
+.danger { background: var(--danger); }
+button.danger:hover:not(:disabled) { background: #82281c; }
+.outline { border-color: #baccc5; background: #fff; }
+.outline[aria-pressed=true] { color: var(--deep); border-color: var(--green); background: var(--wash); box-shadow: inset 0 0 0 .5px var(--green); }
+.compact { font-size: .88rem; min-height: 38px; padding: 7px 14px; }
+.link, .quiet { min-height: 38px; padding: 6px 8px; font-size: .9rem; background: transparent; font-weight: 600; }
+.link { color: var(--green); }
+.quiet { color: var(--muted); }
+.link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.remove { color: var(--danger); }
+.square { width: 42px; height: 42px; }
+.symbols { width: 0; height: 0; position: absolute; }
+.ico { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.skip { position: absolute; top: 8px; left: 8px; padding: 10px 16px; z-index: 4; background: white; }
+.skip:not(:focus) { clip-path: inset(100%); }
+.wrap { width: min(1120px, 100% - 88px); margin-inline: auto; }
+.row, .toolbar, .section-bar, .under-editor { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.row > *, .pair > *, .toolbar > *, .hero > *, .under-editor > * { min-width: 0; max-width: 100%; }
+.end { justify-content: flex-end; }
+.spread, .toolbar, .section-bar, .under-editor { justify-content: space-between; }
+.mast { border-bottom: 1px solid var(--line); background: white; }
+.bar, .bar-end, .privacy, .brand, nav { display: flex; align-items: center; }
+.bar { gap: clamp(28px,5vw,72px); min-height: 72px; }
+.brand { gap: 10px; font-size: 1.59rem; letter-spacing: -.055em; font-weight: 750; color: #143c38; font-family: "Segoe UI",Arial,sans-serif; }
+.bar-end { margin-left: auto; gap: 21px; }
+.privacy { font-size: .82rem; color: var(--muted); gap: 6px; }
+.privacy .ico, footer .ico { width: 16px; height: 16px; }
+#files { position: relative; }
+#files.dirty::after { content: ""; width: 9px; height: 9px; background: #e99c23; border: 2px solid white; border-radius: 50%; position: absolute; top: -5px; right: -4px; }
+nav { gap: 18px; align-self: stretch; }
+nav button { height: 100%; font-size: .935rem; color: var(--muted); border: none; position: relative; padding: 0 10px; border-radius: 0; }
+nav button[aria-current] { color: var(--green); font-weight: 750; }
+nav button[aria-current]::after { content: ""; height: 3px; background: var(--green); border-radius: 3px 3px 0 0; position: absolute; bottom: -1px; left: 6px; right: 6px; }
+#record-count { background: var(--wash); color: var(--deep); padding: 1px 7px; border-radius: 6px; font-size: .8rem; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 34px 0 24px; }
+h1 { font-size: clamp(1.68rem,2.35vw,2.05rem); line-height: 1.45; font-weight: 730; letter-spacing: .01em; }
+.underline { background: linear-gradient(transparent 75%,#ffde7c 75% 93%,transparent 93%); }
+.hero p { margin-top: 8px; color: var(--muted); font-size: .95rem; }
+.illustration { width: 202px; margin-right: 22px; flex-shrink: 0; }
+h2 { line-height: 1.55; font-size: 1.26rem; letter-spacing: .008em; }
+h3 { font-size: 1.05rem; line-height: 1.55; }
+h4 { font-size: 1rem; }
+.sheet { background: #fff; border: 1px solid var(--line); border-radius: 17px; box-shadow: 0 2px 3px #1b463507,0 10px 28px #1b463504; }
+.editor { padding: 24px 26px 22px; }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+.inputs { gap: 24px; }
+.field { display: grid; gap: 7px; font-size: .9rem; font-weight: 600; min-width: 0; align-content: start; }
+.field > label, .pick > label { font-size: 1rem; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.field > label .ico { color: var(--green); }
+textarea, input:not([type=checkbox]), select {
+  width: 100%; min-width: 0; max-width: 100%; padding: 10px 13px;
+  border: 1px solid #b7c9c3; background: white; font-size: 1rem;
+  font-weight: 400; line-height: 1.65; vertical-align: top;
+}
+input[type=checkbox] { accent-color: var(--green); width: 18px; height: 18px; flex: none; margin: 3px 0; }
+input[type=date] { min-height: 48px; }
+input[type=file] { overflow: hidden; text-overflow: ellipsis; }
+select { text-overflow: ellipsis; }
+select:disabled, input[type=date]:disabled { opacity: 1; color: #636e6a; background: #f5f7f6; cursor: default; }
+.subform .muted:empty { display: none; }
+textarea { display: block; resize: vertical; }
+textarea::placeholder, input::placeholder { color: #687c7a; opacity: 1; }
+.inputs textarea { background: #fcfdfc; margin-top: 4px; padding: 15px 16px; min-height: 174px; line-height: 1.78; }
+textarea:focus-visible, input:not([type=checkbox]):focus-visible, select:focus-visible { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #00887726; background: #fff; }
+.toolbar { margin-top: 19px; }
+.auxiliary { margin-left: -6px; gap: 7px; }
+.call { gap: 10px; }
+.under-editor { align-items: flex-start; padding: 9px 2px 0; gap: 4px; }
+.under-editor .link { margin-right: -7px; }
+.guide { flex: 1; min-width: 175px; }
+summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: .91rem; padding-block: 7px; }
+.guide summary { width: fit-content; color: var(--muted); font-size: .86rem; font-weight: 500; }
+.guide p, .muted, .feedback { font-size: .88rem; line-height: 1.7; color: var(--muted); }
+.guide p { max-width: 760px; margin: 6px 14px 10px; }
+.feedback:empty { display: none; }
+.feedback, #input-message:not(:empty) { color: var(--deep); margin-top: 12px; font-size: .91rem; }
+#edit-problem .feedback, #file-problem .feedback, [role=alert] .feedback { margin: 0; color: var(--danger); }
+#overview { margin-top: 31px; }
+.section-bar { margin-bottom: 12px; }
+.section-bar button { margin-right: -5px; }
+.queues { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.queue { padding: 19px 21px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+.queue .row { gap: 9px; flex-wrap: nowrap; }
+.queue h3 { font-size: .98rem; }
+.queue .ico { color: var(--green); width: 20px; height: 20px; }
+.queue .number { margin-left: auto; min-width: 27px; text-align: center; font: 600 1rem/27px "Segoe UI",sans-serif; color: #315c54; background: #eef4f0; border-radius: 8px; padding: 0 7px; }
+.queue p { margin-top: 10px; font-size: .86rem; }
+.entry { display: block; margin-top: 6px; text-align: left; padding: 7px 1px; border-radius: 0; width: 100%; font-size: .91rem; color: var(--green); font-weight: 550; border-top: 1px solid var(--rule); }
+footer { display: flex; align-items: flex-start; justify-content: center; gap: 7px; color: var(--muted); font-size: .82rem; margin: 31px 0 42px; }
+footer .ico { margin-top: 2px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { background: #f0f6f2; color: #264f48; border-radius: 10px; font-size: .93rem; padding: 14px 18px; }
+.note > * + *, .advice-item > * + *, .line-item > * + *, .event > * + * { margin-top: 8px; }
+.tag { display: inline-block; color: var(--deep); background: var(--wash); padding: 3px 9px; border-radius: 6px; font-size: .8rem; font-weight: 650; }
+.tag.warn { color: var(--warn); background: var(--warm); }
+.tag.neutral { color: #465f5a; background: #eff2f1; }
+#result, #comparison, .review-result, .record { scroll-margin-top: 16px; }
+#result:not([hidden]), #comparison:not([hidden]) { display: grid; gap: 16px; margin-top: 18px; }
+.result { padding: 24px 26px; display: grid; gap: 18px; grid-template-columns: minmax(0,1fr); }
+.excerpt { border-left: 3px solid #378a76; padding: 12px 16px; background: #f1f7f3; min-width: 0; }
+.excerpt.changed { border-color: #d3a334; background: #fffbf3; }
+.eyebrow { font-size: .83rem; display: block; margin-bottom: 6px; color: var(--muted); }
+mark { color: inherit; background: #bce9d8; padding: 1px 0; font-weight: 650; }
+.changed mark { background: #ffe09c; }
+.findings { list-style: none; counter-reset: issue; padding: 0; }
+.findings li { display: flex; gap: 14px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--rule); counter-increment: issue; }
+.findings li::before { content: counter(issue); text-align: center; font-weight: 650; line-height: 25px; font-size: .89rem; background: var(--warm); color: var(--warn); border-radius: 50%; width: 25px; height: 25px; flex: none; }
+.delta { display: inline-flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: .9rem; padding: 2px 12px; color: var(--muted); vertical-align: middle; }
+.delta b { color: var(--warn); }
+.findings .muted { margin-top: 3px; }
+.suggestion { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 16px; align-items: center; padding: 17px 20px; background: #f7f9f7; border-radius: 10px; }
+.suggestion p { margin-top: 5px; }
+.suggestion .tag { margin-left: 8px; }
+.pick { margin-bottom: 20px; justify-content: flex-start; }
+.pick select { width: min(100%,560px); }
+#sample-contacts { margin-top: 10px; }
+.actions, .modal-body, .subform { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.choices { gap: 9px; }
+.choices [aria-pressed=true]::before { content: "✓"; }
+.advice { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,380px),1fr)); gap: 15px; }
+.advice-item { background: #f7f9f7; border: 1px solid var(--rule); border-radius: 12px; padding: 16px; min-width: 0; }
+.advice-item > strong { display: block; color: var(--deep); }
+.advice-item .field { margin-top: 12px; }
+.advice-item .checkbox { border-top: 1px solid var(--line); padding-top: 11px; }
+.draft-help { margin-top: 8px; }
+.advice-item .muted { font-size: .84rem; }
+.filter { gap: 8px; margin-bottom: 16px; }
+.empty { padding: 36px; text-align: center; }
+.empty .muted { margin: 10px 0 20px; }
+.record { margin-bottom: 14px; }
+.record > summary { padding: 18px 24px; color: var(--ink); list-style: none; display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+.record > summary::-webkit-details-marker { display:none; }
+.record > summary::after { content: ""; width: 9px; height: 9px; border: solid var(--green); border-width: 0 2px 2px 0; transform: rotate(45deg); flex: none; }
+.record[open] > summary::after { transform: rotate(225deg); }
+.card-title { display: grid; font-size: 1rem; gap: 7px; }
+.card-title .row { gap: 9px; font-size: .9rem; font-weight: 400; }
+.card-body { padding: 6px 24px 20px; display: grid; grid-template-columns: minmax(0,1fr); gap: 15px; }
+.facts { display: grid; grid-template-columns: 9em minmax(0,1fr); font-size: .93rem; gap: 9px; }
+.facts:empty { display: none; }
+dt { color: var(--muted); }
+.line-item, .event, .housekeeping { border-top: 1px solid var(--rule); padding-top: 12px; }
+.housekeeping { justify-content: flex-end; }
+.event { padding: 14px; border-left: 2px solid var(--line); }
+body:has(dialog[open]) { overflow: hidden; }
+dialog { border: none; border-radius: 17px; width: min(700px,100% - 32px); padding: 0; color: var(--ink); max-height: 90vh; max-height: 90dvh; max-width: none; box-shadow: 0 12px 60px #102f3340; }
+dialog::backdrop { background: #0e25256b; }
+.small-dialog { width: min(485px,100% - 32px); }
+.modal-top, .modal-bottom { position: sticky; background: #fff; z-index: 1; padding: 12px 24px; }
+.modal-top { top: 0; border-bottom: 1px solid var(--line); }
+.modal-bottom { bottom: 0; border-top: 1px solid var(--line); }
+.modal-body { padding: 21px 24px 26px; }
+.modal-body h3 { margin-top: 7px; }
+.modal-body .pair { gap: 13px; }
+.modal-body .align { align-items: center; }
+.modal-body :is(input,select,textarea,button) { scroll-margin-block: 90px; }
+.checkbox { display: flex; gap: 9px; font-size: .925rem; align-items: flex-start; }
+.subform { min-inline-size: 0; border: 1px solid var(--line); border-radius: 13px; padding: 13px 16px 9px; }
+.subform + .subform { margin-top: 15px; }
+.subform legend { font-size: .9rem; font-weight: 650; padding: 0 7px; }
+.subform button { justify-self: end; }
+.subforms:empty { display: none; }
+.selections { border: 1px solid var(--line); border-radius: 10px; max-height: 215px; overflow: auto; }
+.selections .checkbox { padding: 10px 14px; }
+.selections .checkbox + label { border-top: 1px solid var(--rule); }
+.preview { background: var(--paper); white-space: pre-wrap; max-height: 280px; overflow: auto; font-size: .82rem; padding: 10px; }
+.toast { position: fixed; z-index: 2; bottom: 18px; width: max-content; max-width: 94%; left: 50%; transform: translateX(-50%); background: #133f39; color: white; padding: 11px 19px; border-radius: 9px; box-shadow: 0 3px 16px #203e3426; font-size: .9rem; pointer-events: none; }
+@media (max-width: 960px) {
+  .wrap { width: calc(100% - 48px); }
+  .bar { gap: 25px; }
+  nav { gap: 4px; }
+  .privacy { display: none; }
+  .illustration { width: 150px; margin-right: 0; }
+  .queue { padding: 16px 14px; }
+  .queue h3 { font-size: .91rem; }
+  .queues { gap: 10px; }
+  .editor, .result { padding: 20px; }
+  .inputs { gap: 17px; }
+}
+@media (max-width: 760px) {
+  .wrap { width: calc(100% - 32px); }
+  .bar { flex-wrap: wrap; gap: 5px; padding-top: 10px; }
+  .brand { font-size: 1.35rem; gap: 7px; }
+  .brand svg { width: 30px; height: 30px; }
+  nav { order: 3; width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
+  nav button { font-size: .87rem; min-height: 47px; padding: 0 2px; gap: 4px; }
+  .hero { padding: 22px 0 17px; flex-wrap: wrap; }
+  .hero p { font-size: .88rem; margin-top: 6px; }
+  h1 { font-size: clamp(1.22rem,5.25vw,1.67rem); letter-spacing: 0; }
+  h2 { font-size: 1.1rem; }
+  .illustration { display: none; }
+  .pair, .queues, .suggestion { grid-template-columns: minmax(0,1fr); }
+  .sheet { border-radius: 14px; }
+  .inputs { gap: 14px; }
+  .inputs textarea { min-height: 108px; height: 121px; line-height: 1.6; margin-top: 0; padding: 10px 11px; }
+  .field > label, .pick > label { font-size: .93rem; }
+  .editor, .result { padding: 16px; }
+  .toolbar { margin-top: 12px; gap: 10px; }
+  .call { width: 100%; }
+  .call button { flex: 1 1 auto; }
+  .call button, .choices button, #compare { font-size: .9rem; padding: 10px 9px; gap: 6px; min-height: 46px; }
+  #compare { width: 100%; }
+  .auxiliary { gap: 4px; }
+  .under-editor .link, .guide summary { font-size: .82rem; }
+  .guide { min-width: 140px; }
+  #overview { margin-top: 23px; }
+  .section-bar { gap: 6px; margin-bottom: 10px; }
+  .section-bar .link { padding-inline: 3px; font-size: .83rem; gap: 4px; }
+  .queue { padding: 13px 15px; }
+  .queue p { margin-top: 4px; }
+  .facts { grid-template-columns: minmax(0,1fr); gap: 3px; }
+  .facts dd { margin-bottom: 8px; }
+  .facts dt { font-size: .83rem; }
+  .record > summary, .card-body { padding-inline: 15px; }
+  .card-title .row { gap: 5px; }
+  .delta { display: flex; padding: 6px 0; }
+  .suggestion { padding: 14px; gap: 10px; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; }
+  .modal-body { padding: 15px; gap: 13px; }
+  .modal-top, .modal-bottom { padding: 9px 14px; }
+  dialog, .small-dialog { width: calc(100% - 16px); max-height: 96vh; max-height: 96dvh; border-radius: 14px; }
+  .modal-bottom .link { padding-inline: 0; font-size: .8rem; }
+  .subform { padding-inline: 11px; }
+  .filter button { font-size: .83rem; padding-inline: 9px; }
+  .row.housekeeping { gap: 4px; }
+}
+@media (max-width: 410px) {
+  .wrap { width: calc(100% - 24px); }
+  .call { gap: 7px; }
+  .call button { font-size: .86rem; padding-inline: 6px; }
+  .call .ico { width: 16px; height: 16px; }
+  .under-editor .link { padding-inline: 4px; margin: 0; gap: 4px; }
+  .section-bar h2 { font-size: 1rem; }
+  .modal-bottom { gap: 5px; }
+  .hero p { font-size: .84rem; }
+  .editor, .result { padding: 13px; }
+  .choices button { padding-inline: 5px; }
+}
+@media (max-width: 365px) {
+  .call button { width: 100%; }
+  .call .primary { order: -1; }
+  nav button { font-size: .78rem; }
+  .filter { gap: 4px; }
+  .filter button { font-size: .79rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { [aria-pressed=true], [aria-current=page] { outline: 2px solid Highlight; } }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.4"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 8v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.5l2-8.5H7l-2 8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M3 12l3-7h12l3 7v7H3zM3 12h5l1.5 3h5l1.5-3h5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5M4 15l5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 5 5M7 10l2 2 4-4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-example" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-erase" viewBox="0 0 24 24"><path d="m3 13 10-10 8 8-9 9H9zM7 9l8 8M12 20h9"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 4v16m-8-8h16"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.4 7M3 4v6h6M12 7v5l4 2"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="m3 10 8-7v5c6 0 10 4 10 12-2-4-5-6-10-6v4z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M6 9l6 6 6-6M4 16v5h16v-5"/></symbol>
+</svg>
+<a class="skip" href="#main">本文へ移動</a>
+<header class="mast">
+  <div class="bar wrap">
+    <div class="brand" aria-label="Kimeru">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36"><rect x="1" y="1" width="34" height="34" rx="10" fill="#00695b"/><path stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M10 9v18m1-7 6-5 10 12"/><path stroke="#ffda6b" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="m16 11 4 4 8-8" fill="none"/></svg>
+      Kimeru
+    </div>
+    <nav aria-label="主な操作">
+      <button data-page="reply" aria-current="page">返信チェック</button>
+      <button data-page="review">決定の見直し</button>
+      <button data-page="records">記録一覧 <span id="record-count" hidden></span></button>
+    </nav>
+    <div class="bar-end">
+      <span class="privacy"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>端末内のみ</span>
+      <button id="files" class="outline compact"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>保存・読込</button>
+    </div>
+  </div>
+</header>
+<main id="main" class="wrap" tabindex="-1">
+  <noscript>ブラウザでJavaScriptを有効にしてから、もう一度開いてください。</noscript>
+  <section id="reply" class="page" aria-labelledby="reply-heading">
+    <div class="hero">
+      <div>
+        <h1 id="reply-heading">返信で<span class="underline">増えた約束</span>を見つける</h1>
+        <p>受け取った文章と返信案を比べて、日時や条件、言い切り方の変化を確認します。</p>
+      </div>
+      <svg class="illustration" viewBox="0 0 222 102" fill="none" aria-hidden="true">
+        <g stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#e0eee8" d="M44 84C24 77 24 47 45 32 72 12 144 12 165 34 201 71 164 94 122 94Z"/>
+          <path stroke="#79a497" stroke-width="1.8" d="M17 67h-8m18 7-7 4M192 16l2-7m6 11 7-4"/>
+          <g transform="rotate(-8 75 52)">
+            <path d="M42 13h75a5 5 0 0 1 5 5v48a5 5 0 0 1-5 5H67L50 83V71h-8a6 6 0 0 1-6-6V19a6 6 0 0 1 6-6z" fill="#fff" stroke="#28665d" stroke-width="2"/>
+            <path d="M50 29h50m-50 11h31m10 0h15M50 52h45" stroke="#83a99f" stroke-width="3.4"/>
+            <path stroke="#f4c544" stroke-width="5" d="M72 52h24"/>
+          </g>
+          <g transform="rotate(6 138 53)">
+            <path d="M90 28h82a5 5 0 0 1 5 5v45a5 5 0 0 1-5 5h-7v11l-16-11H90a5 5 0 0 1-5-5V33a5 5 0 0 1 5-5z" fill="#006b5b" stroke="#154e48" stroke-width="2"/>
+            <path d="M99 43h55m-55 11h44m-44 11h27" stroke="#e3faf0" stroke-width="3.4"/>
+            <path d="M128 43h22" stroke="#ffda69" stroke-width="4.6"/>
+          </g>
+          <circle cx="163" cy="55" r="22" fill="#fffdf5" stroke="#193f3d" stroke-width="3.6"/>
+          <path d="m153 55 7 7 13-15" stroke="#008170" stroke-width="4.2"/>
+          <path d="m179 71 20 20" stroke="#193f3d" stroke-width="8"/><path d="m183 75 15 15" stroke="#f7c658" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+    <div class="sheet editor">
+      <div class="pair inputs">
+        <div class="field">
+          <label for="source"><svg class="ico" aria-hidden="true"><use href="#i-in"/></svg>受け取った文章</label>
+          <textarea id="source" rows="6" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="メールやチャットの原文を貼り付けてください。"></textarea>
+        </div>
+        <div class="field">
+          <label for="draft"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg>自分または AI が書いた返信案</label>
+          <textarea id="draft" rows="6" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="送る前の返信案を入力してください。"></textarea>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="row auxiliary">
+          <button id="sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>架空の例を試す</button>
+          <button id="clear" class="quiet"><svg class="ico" aria-hidden="true"><use href="#i-erase"/></svg>消す</button>
+          <button id="undo" class="link" hidden>修正前に戻す</button>
+        </div>
+        <div class="row call">
+          <button id="copy" class="outline" disabled><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>返信案をコピー</button>
+          <button id="check" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>約束を確認する</button>
+        </div>
+      </div>
+      <div id="input-message" role="status"></div>
+    </div>
+    <div id="result" hidden tabindex="-1"></div>
+    <div class="under-editor">
+      <details class="guide">
+        <summary>確認できる範囲</summary>
+        <p>日本語の明確な日時、対象、担当者、条件、見込みと確約、承認・完了の表現を端末内のルールで比べます。文脈、暗黙の主語、複数の話題や否定を読み違えることがあります。</p>
+        <p>指摘がなくても、送信前に根拠と宛先はご自身で確認してください。各欄は最大2万文字です。両方の欄から Ctrl / ⌘ + Enter でも確認できます。</p>
+      </details>
+      <button id="remember" class="link"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>決定・約束を記録</button>
+    </div>
+  </section>
+  <section id="review" class="page" aria-labelledby="review-heading" hidden>
+    <div class="hero">
+      <div><h1 id="review-heading">決定の前提を見直す</h1>
+      <p>以前の決定と新しい情報を比べ、どの相手に説明が必要かを整理します。</p></div>
+    </div>
+    <div class="sheet editor">
+      <div class="row spread pick">
+        <label for="target">比較する決定</label>
+        <select id="target"><option value="manual">過去の決定を貼り付ける</option></select>
+      </div>
+      <div class="pair inputs">
+        <div id="manual-field" class="field">
+          <label for="past">過去の決定</label>
+          <textarea id="past" rows="5" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="何を、どんな前提で決めましたか？"></textarea>
+        </div>
+        <div id="selected-record" class="note" hidden></div>
+        <div class="field">
+          <label for="news">新しい情報</label>
+          <textarea id="news" rows="5" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="新着のメールやチャットを貼り付けてください。"></textarea>
+        </div>
+      </div>
+      <div id="sample-contacts" hidden></div>
+      <div class="toolbar">
+        <div class="row auxiliary">
+          <button id="review-sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>架空の案件を試す</button>
+          <button id="review-clear" class="quiet"><svg class="ico" aria-hidden="true"><use href="#i-erase"/></svg>消す</button>
+        </div>
+        <button id="compare" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-review"/></svg>見直す決定を探す</button>
+      </div>
+      <div id="review-message" role="status"></div>
+    </div>
+    <div id="comparison" hidden tabindex="-1"></div>
+    <div class="under-editor">
+      <details class="guide"><summary>照合の手がかり</summary>
+        <p>復旧や納品などの共通語と、日時や延期・変更の表現を照合します。同じ言葉で別の案件を拾うことがあります。案件を絞るか、新着に [PJ:案件名] を付けてください。</p>
+        <p>送信履歴を取得する機能はありません。宛先と送信状況は記録したものだけを使います。</p>
+      </details>
+      <button id="add-past" class="link"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>決定と連絡先を記録</button>
+    </div>
+  </section>
+  <section id="records" class="page" aria-labelledby="records-heading" hidden>
+    <div class="hero">
+      <div><h1 id="records-heading">記録一覧</h1>
+        <p>このタブの記録です。次回に引き継ぐには、閉じる前にJSONを保存してください。</p></div>
+      <button id="create-record" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-add"/></svg>記録を追加</button>
+    </div>
+    <div class="row filter" id="record-filter" aria-label="記録の絞り込み"></div>
+    <div id="record-list"></div>
+  </section>
+  <section id="overview" aria-labelledby="overview-title">
+    <div class="section-bar">
+      <h2 id="overview-title">次に確認すること</h2>
+      <button id="open-data" class="link">JSONを読み込む<svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </div>
+    <div class="queues" id="queues"></div>
+  </section>
+  <footer>
+    <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
+    <span>外部通信・自動保存なし。閉じると、書き出していない内容は消えます。</span>
+  </footer>
+</main>
+<dialog id="editor" aria-labelledby="edit-title"></dialog>
+<dialog id="data" aria-labelledby="data-title"></dialog>
+<dialog id="confirm" class="small-dialog" aria-labelledby="question"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+(() => {
+'use strict';
+// Static patterns, aliases and wording come from kimeru/reply_check.py.
+// No DOM, writer, network, storage, or environment access.
+const ReplyCheck = (() => {
+  "use strict";
+  const rules = {"topics":{"復旧":"復旧","復帰":"復旧","回復":"復旧","再稼働":"復旧","復活":"復旧","利用可能":"復旧","公開":"公開","リリース":"公開","配信":"公開","ローンチ":"公開","デプロイ":"公開","テスト":"テスト","試験":"テスト","検証":"テスト","承認":"承認","決裁":"承認","対応":"対応","対処":"対応","回答":"回答","返信":"回答","返答":"回答","返事":"回答","連絡":"連絡","報告":"連絡","通知":"連絡","お知らせ":"連絡","共有":"連絡","送付":"送付","送信":"送付","送ります":"送付","送り":"送付","納品":"納品","納入":"納品","修正":"修正","修復":"修正","解消":"解消","解決":"解消","確認":"確認","判断":"判断","提出":"提出","移行":"移行","反映":"反映","再開":"再開","出荷":"出荷","提供":"提供","開始":"開始","検収":"検収","調査":"調査","調整":"調整","実装":"実装","作成":"作成","変更":"変更","手配":"手配","レビュー":"レビュー","更新":"更新","審査":"審査","申請":"申請","会議":"会議","打ち合わせ":"会議","打合せ":"会議","切替":"切替","切り替え":"切替","切替え":"切替","実施":"実施","実行":"実施","作業":"作業"},"patterns":{"sentence":"[^。\\r\\n!?！？；;]+[?？]?","question":"[?？]|(?:です|ます|でしょう|ません)か$|かどうか|ください$|お願い(?:いた)?します$","negative":"では(?:なく|ない|ありません)|ません|しない|できない|未確定|未承認|未完了|未対応|不可能|(?:て|で)いない","negativeLead":"^[^、,，]{0,100}?(?:ません|ない|未定|未承認|未完了|未確認|できず)(?:が|ですが|の?ため|ので|ものの|で)?[、,，]","topic":"(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)(?!環境)","headline":"(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)(?=は|日は|予定日は|日程は|の(?:日程|予定)は|については)","object":"(?:見積書|契約書|請求書|仕様書|要件定義書|設計書|報告書|提案書|手順書|議事録|原稿|計画書)(?=の|を|は|が)","party":"(?:営業|開発|QA|サポート|お客様|顧客|経理|法務|部長|課長|[a-zA-Z]{1,16}社|[一-龠々]{1,5}さん)(?=の|からの|で確認|が承認|承認|決裁)","scope":"(?:^|[、,，])\\s*(([^、,，]{2,48}?)(?:については|にも|には|は|を|も)(?:今回(?:の|は|では)?)?(?:(対象外(?:です|とします)?|範囲外(?:です)?|除外(?:します)?|含めません|含みません|含まれません|対応しません)|対象(?:内)?(?:です|とします|にします|に含めます)|範囲内です|含めます|含みます|含まれます|(?:対応|実装|追加|実施)(?:いた)?します))$","env":"(?:[a-zA-Zａ-ｚＡ-Ｚ0-9０-９_-]{1,24}|本番|検証|開発|試験|ステージング|テスト)\\s*環境","date":"(?:(?:今|来|再来)週の?)?[月火水木金土日]曜日?中?|(?:明後日|明日|本日|今日|再来週|来週|今週|今月|来月|月末|週末)中?|(?:あす|あした|あさって|きょう)(?=まで|から|ごろ|に|の|は|も|で|[^ぁ-んァ-ヶ]|$)中?|(?:[0-9０-９]{4}[-/／年])?[0-9０-９]{1,2}[/／月-][0-9０-９]{1,2}日?|[0-9０-９]{1,2}日|(?:(午前|午後)\\s*)?([0-9０-９]{1,2})\\s*(?:時(?!間)(?:\\s*([0-9０-９]{1,2})分|(半))?|[:：]([0-9０-９]{2}))|午前中?|午後|夕方|夜間|今朝|今夜|正午","clock":"(?:(午前|午後)\\s*)?([0-9０-９]{1,2})\\s*(?:時(?!間)(?:\\s*([0-9０-９]{1,2})分|(半))?|[:：]([0-9０-９]{2}))","owner":"担当(?:者)?\\s*(?:は|が|:|：)\\s*([一-龠々ァ-ヶーA-Za-zＡ-Ｚａ-ｚ]{1,14})|([一-龠々ァ-ヶーA-Za-zＡ-Ｚａ-ｚ]{1,14})(?:さん|様|氏|部長|課長)\\s*(?:が|は|で)|((?:開発|営業|運用|QA|サポート|品質保証)(?:チーム|部|側)?|私|弊社|当社|当方|こちら)(?:が|で|にて)|([一-龠々]{2,4})が(?=(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)|担当|本日|明日|今日|[月火水木金土日]曜|[^、,，]{1,12}を(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業))","condition":"[^、,，]{0,52}?(?:できれば|れば|たら|次第|しだい|場合|なら|を条件に|を前提に|てから|(?:承認|決裁|確認|合格|完了|終了|復旧|検収|再開|テスト|審査|レビュー|受領|実施|納品)後)","tentative":"見込(?:み|む|まれ|んで)?|見こみ|予定(?!の?(?:通り|どおり))|候補(?:日時?)?(?!者)|想定|目途|めど|目安|目標|かもしれ|可能性|調整中|検討中|見通し|おそらく|できそう|未定|可能です|できます","approximate":"ごろ|頃","forecastObject":"(?:見込み|予定|見通し|目安)(?:を|の確認|について|が分かり)","firm":"(?:送ります|返します|お返しします)(?!か)|(?:(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)|完了|決定|確定|約束|保証)?(?:を)?(?:(?:いた|致)?(?:し|り)|させて(?:いただ|頂)き|行い)ます(?!か)|(?:(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)|実施|完了|確定|決定)する$|確約|確定(?!次第|後)|決定(?!次第|後)|必ず|お約束","reported":"とのこと|と(?:聞き|伺い|承知し|認識し|理解し)ました","done":"(?:(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)(?:を|が|は|の)?(?:済み?|(?:され|いたし|致し|し)ました|(?:得(?:られ)?|いただき|頂き)ました|(?:得(?:られ)?|いただい|頂い|取得し)て(?:い|おり)?ます|(?:完了|終了)(?:しました|です|$))|(?:完了|終了|決定|確定)(?:しました|済み?|です|$))(?!み|か|なら|の場合|であれば|だったら|を確認|の予定|という条件)","nominal":"(?:復旧|復帰|回復|再稼働|復活|利用可能|公開|リリース|配信|ローンチ|デプロイ|テスト|試験|検証|承認|決裁|対応|対処|回答|返信|返答|返事|連絡|報告|通知|お知らせ|共有|送付|送信|送ります|送り|納品|納入|修正|修復|解消|解決|確認|判断|提出|移行|反映|再開|出荷|提供|開始|検収|調査|調整|実装|作成|変更|手配|レビュー|更新|審査|申請|会議|打ち合わせ|打合せ|切替|切り替え|切替え|実施|実行|作業)(?:です)?$"},"days":{"あす":"明日","あした":"明日","あさって":"明後日","きょう":"今日"},"nonOwners":["未定","不明","担当","予定","確認中","候補日","候補","日程","予定日","期限","締切"],"generic":["実施","作業","実行"],"communication":["連絡","回答","確認","対応","判断","調査"],"labels":{"target":["対象が変わっています","元の作業と、返信で引き受ける作業を照らし合わせてください。"],"certainty":["見込みが確約に変わっています","予定を言い切れる根拠があるか確認してください。"],"date":["日時が追加・変更されています","この作業の日時として、相手と合意できていますか。"],"owner":["担当者を確認してください","この人が引き受けると確認できていますか。"],"condition":["前提条件が変わっています","条件を省いたり、別の条件に置き換えたりしていないか確認してください。"],"completion":["完了・承認の根拠が見当たりません","すでに済んだと伝えてよいか、記録を確認してください。"],"promise":["新しい約束があります","この作業を自分が引き受けるか、送る前に決めてください。"]},"copy":{"receipt":"ご連絡ありがとうございます。","offer":"状況を確認後、改めてご連絡します。","receiptLabel":"受け取ったことだけ伝える","offerLabel":"確認後の連絡を引き受ける"},"periods":["午前","午後","夕方","夜間","今朝","今夜","正午"],"limit":12};
+  const rx = Object.fromEntries(Object.entries(rules.patterns).map(([k, v]) => [k, new RegExp(v, "u")]));
+  const all = (key, text) => text.matchAll(new RegExp(rx[key], "gu"));
+  const first = (key, text) => rx[key].exec(text)?.[0].trim() || "";
+  function topic(text) {
+    const hits = Array.from(all("topic", text), m => m[0]).reverse();
+    return hits.find(h => !rules.generic.includes(h)) || hits[0] || "";
+  }
+  const condition = text => (rules.topics[topic(text)] || text) + ":" + first("party", text);
+  const completion = (fact, claim) =>
+    (rules.topics[topic(claim)] || fact.topic) + ":" + /^(決定|確定)$/u.test(claim.slice(0, 2));
+  const envKey = env => env.normalize("NFKC").toLowerCase().replace(/ /g, "");
+
+  function scope(text) {
+    const claims = new Map();
+    for (const [sentence] of all("sentence", text)) {
+      const hit = rx.scope.exec(sentence.trim());
+      if (hit) {
+        const item = hit[2].normalize("NFKC").trim().toLowerCase();
+        claims.set(item, { text: hit[1], excluded: Boolean(hit[3]) });
+      }
+    }
+    return claims;
+  }
+
+  function dateKey(token) {
+    const value = token.normalize("NFKC").replace(/\s+/g, "")
+      .replace(/(\d{1,2})月(\d{1,2})日?/, "$1/$2")
+      .replace("曜日", "曜").replace("本日", "今日").replace("週の", "週").replace(/中$/, "");
+    if (Object.hasOwn(rules.days, value)) return rules.days[value];
+    const time = rx.clock.exec(value);
+    if (time && time[0] === value) {
+      const [, period, hour, minute, half, colon] = time;
+      const h = period ? Number(hour) % 12 + (period === "午後" ? 12 : 0) : Number(hour);
+      return h + ":" + (minute || colon || (half ? "30" : "0")).padStart(2, "0");
+    }
+    return value.replace(/(^|\/)0(?=[0-9])/g, "$1");
+  }
+
+  function dateType(key) {
+    if (key.includes(":")) return "clock";
+    return rules.periods.includes(key) ? "period" : "date";
+  }
+
+  function facts(text, source = false) {
+    const result = [];
+    for (const match of all("sentence", text)) {
+      const s = match[0].trim().replace(rx.negativeLead, "").trim();
+      const request = rx.question.test(s);
+      if (!s || (request && !source) || rx.negative.test(s)) continue;
+      // A condition may name its own action and owner, such as an approver.
+      const premise = first("condition", s);
+      const main = premise ? s.replace(premise, " ") : s;
+      const word = topic(main) || first("headline", premise) || topic(premise);
+      const dates = new Map();
+      for (const [raw] of all("date", s)) {
+        const token = raw.trim();
+        dates.set(dateKey(token), token);
+      }
+      let owner = rx.owner.exec(main)?.slice(1).find(Boolean) || "";
+      owner = owner.replace(/(?:様|氏|部長|課長)$/u, "");
+      if (Object.hasOwn(rules.topics, owner) || owner.endsWith("環境") ||
+          rules.nonOwners.includes(owner) ||
+          (owner === "QA" && rules.topics[word] === "復旧")) owner = "";
+      const tentative = request || rx.forecastObject.test(main) ? "" :
+        first("tentative", main) || first("approximate", main);
+      const done = request ? [] : Array.from(all("done", main), m => m[0]);
+      let firm = first("firm", main) || (dates.size ? first("nominal", main) : "");
+      if (request || tentative || rx.reported.test(main)) firm = "";
+      if (word || dates.size || done.length || owner || firm) {
+        result.push({
+          text: s, word, topic: rules.topics[word] || "", env: first("env", s),
+          dates, owner, condition: premise, tentative, done, firm, request,
+          document: first("object", s)
+        });
+      }
+    }
+    return result;
+  }
+
+  function alternatives(source, old, next) {
+    let ack = rules.copy.receipt;
+    if (old.tentative && !rx.firm.test(old.text) && Array.from(source).length <= 90 &&
+        /^[^。、,，\r\n!?！？<>]+。?$/u.test(source)) {
+      const statement = old.text.replace(/です$/, "");
+      if (/(見込み|予定|想定|見通し)$/u.test(statement)) ack = statement + "とのこと、承知しました。";
+    }
+    let offer = rules.copy.offer;
+    if (old.topic === "復旧" && next.topic === "公開") {
+      offer = (old.env ? old.env + "の" : "") + "復旧を確認後、" + next.word + "可否をご連絡します。";
+    }
+    return [
+      { text: ack, commitment: false, label: rules.copy.receiptLabel },
+      { text: offer, commitment: true, label: rules.copy.offerLabel }
+    ];
+  }
+
+  function check(source, reply) {
+    const before = facts(source, true), after = facts(reply);
+    const byTopic = new Map(), byDate = new Map(), completed = new Set();
+    for (const fact of before) {
+      for (const claim of fact.done) completed.add(completion(fact, claim));
+      if (fact.topic) byTopic.set(fact.topic, fact);
+      for (const date of fact.dates.keys()) byDate.set(date, fact);
+    }
+    const findings = [];
+    let unknown = ![before, after].every(side => side.some(f => f.topic || f.done.length));
+    let suggestions = [], truncated = false;
+
+    function add(kind, a, b) {
+      if (!findings.some(f => f.kind === kind && f.source === a && f.reply === b)) {
+        if (findings.length >= rules.limit) {
+          truncated = true;
+          return;
+        }
+        const [title, detail] = rules.labels[kind];
+        findings.push({ kind, title, detail, source: a, reply: b });
+      }
+    }
+
+    for (const next of after) {
+      if (truncated) break;
+      // The same action is stronger evidence than a coincidental time.
+      const old = byTopic.get(next.topic) ||
+        byDate.get([...next.dates.keys()].find(d => byDate.has(d))) || before[before.length - 1] || {};
+      const different = old.topic && next.topic && old.topic !== next.topic;
+      const extra = different && rules.communication.includes(next.topic);
+      const env = old.env && next.env && envKey(old.env) !== envKey(next.env);
+      if (different && !extra && (next.firm || next.tentative)) {
+        add("target", old.word, next.word);
+      } else if (env) {
+        add("target", old.env, next.env);
+      } else if (old.document && next.document && old.document !== next.document) {
+        add("target", old.document, next.document);
+      }
+      if (next.firm) {
+        if (old.tentative && !extra) add("certainty", old.tentative, next.firm);
+        if (extra || old.request || !old.word ||
+            (!different && !old.firm && !old.tentative && !old.done.length && !old.condition && !old.dates.size)) {
+          add("promise", "", next.firm);
+        }
+      }
+      if ((next.firm || next.tentative) && !extra) {
+        const changed = old.condition || (!different && next.condition && (old.firm || old.tentative));
+        if (changed && condition(old.condition) !== condition(next.condition)) {
+          add("condition", old.condition, next.condition);
+        }
+      }
+      for (const claim of next.done) {
+        if (!completed.has(completion(next, claim)) || env) add("completion", old.tentative || "", claim);
+      }
+      if (next.owner && next.owner !== old.owner) add("owner", old.owner || "", next.owner);
+      else if (old.owner && !next.owner && next.firm && !different) add("owner", old.owner, "");
+      const dates = old.dates || new Map();
+      for (const [key, date] of next.dates) {
+        if (!dates.has(key)) {
+          const previous = [...dates].find(([k]) => dateType(k) === dateType(key));
+          add("date", previous?.[1] || "", date);
+          break;
+        }
+      }
+      if (findings.length && !suggestions.length) suggestions = alternatives(source.trim(), old, next);
+    }
+    const previousScope = scope(source);
+    if (previousScope.size) {
+      for (const [item, claim] of scope(reply)) {
+        const previous = previousScope.get(item);
+        if (previous?.excluded && !claim.excluded) {
+          add("target", previous.text, claim.text);
+          unknown = false;
+          if (!suggestions.length) suggestions = alternatives("", {}, {});
+        }
+      }
+    }
+    return { findings, suggestions, unknown: unknown || truncated, truncated };
+  }
+
+  return { check };
+})();
+
+// Generated with the patterns in kimeru/premise_check.py. Never interpolate user input as a pattern.
+const PremiseCheck = (() => {
+  "use strict";
+  const { patterns, aliases, dateFields } = {"patterns": {"tag": "\\[(?:pj|project|プロジェクト)\\s*:\\s*([^\\s\\[\\]:]{1,40})\\]", "split": "[。\\n！!；;]+|(?<=[？?])|[、，,](?=[^、，,。\\n！!；;]{0,48}(?:復旧|公開|納品|検収|承認|移行|再開|出荷|提供|納期|返答|入荷|テスト|リリース|納入|復帰|回答|試験|環境|qa|開発|本番|検証))", "topic": "復旧|公開|納品|検収|承認|移行|再開|出荷|提供|納期|返答|入荷|テスト|リリース|納入|復帰|回答|試験", "general": "完了|開始|終了", "environment": "([a-z0-9]{1,24}|本番|開発|試験|検証|テスト|運用|ステージング|商用)(?:用)?環境|(qa|本番|開発|検証)(?=の|は|が|だけ|のみ|側|復旧)", "unchanged": "(?:延期|変更|遅延|遅れ|中止|前倒し|繰り?下げ|見送り|先送り|後ろ?倒し|順延|取り?消(?:し|す)?|撤回|取り?下げ|失効|却下|影響)(?:する|される|の)?(?:予定|見込(?:み)?|必要|可能性|こと)?(?:は|が|も|では|に)?(?:発生し?|生じ|出|され|さ|し|なり|なら)?(?:てい)?(?:なし|無し|ない|ません|ありません|ございません|不要|せず)|予定通り|予定どおり|変わ(?:らず|らない|りません|ってい(?:ない|ません))|変えません|no(?:change|delay)|not(?:postponed|delayed)", "retracted": "(?:誤報|誤り|間違い|デマ|事実無根)(?:です|でした|だった|と判明しました|とのことです)?$|事実(?:では|じゃ)(?:ない|ありません|ございません)", "question": "\\?|(?:です|ます|でした|ました|でしょう|ません)か(?:ね)?$|(?:延期|変更|遅延|遅れ|中止|前倒し|繰り?下げ|見送り|先送り|後ろ?倒し|順延|取り?消(?:し|す)?|撤回|取り?下げ|失効|却下|変わる|変わった)(?:する|した|される|された|た)?(?:場合|なら|かどうか)", "change": "延期|変更|遅延|遅れ|中止|前倒し|繰り?下げ|見送り|先送り|後ろ?倒し|順延|取り?消(?:し|す)?|撤回|取り?下げ|失効|却下|変わ(?:りま|った|る|って)|難し(?:くな(?:り|っ|る)|い)|困難(?:にな|とな|です|だ|$)|(?:[月火水木金土日]曜|明後日|明日|今日|[0-9]{1,2}月[0-9]{1,2}日)(?:の)?(?:午前|午後|夕方|正午|早朝|朝|夜|[0-9]{1,2}時)?から(?:[月火水木金土日]曜|明後日|明日|今日|[0-9]{1,2}月[0-9]{1,2}日)(?:の)?(?:午前|午後|夕方|正午|早朝|朝|夜|[0-9]{1,2}時)?にな(?:りま|った|る)|(?:復旧|公開|納品|検収|承認|移行|再開|出荷|提供|納期|返答|入荷|テスト|リリース|納入|復帰|回答|試験)しない(?:見込|予定|可能性)|できそう(?:も|に)?(?:ない|ありません)|遅くな|ずれ(?:込|ま|そう|る)|見送|間に合わ|できな|できません|未定|見込みなし|postponed|cancelled|delayed|rescheduled|blocked", "schedule": "予定|見込|決定|見通し|確定|(?:に|と)な(?:り|る)|(?:復旧|公開|納品|検収|承認|移行|再開|出荷|提供|納期|返答|入荷|テスト|リリース|納入|復帰|回答|試験)し(?:ます|ました)|(?:[月火水木金土日]曜|明後日|明日|今日|[0-9]{1,2}月[0-9]{1,2}日|午前|午後|夕方|正午|早朝|朝|夜|時|分)(?:頃|ごろ)?です", "calendar": "(?:([0-9]{4})[年/-])?0?([0-9]{1,2})[月/-]0?([0-9]{1,2})日?", "clock": "0?([0-9]{1,2})(?::([0-9]{2})|時(?:([0-9]{1,2})分)?)", "year": "[0-9]{4}年", "date": "[0-9]{1,2}月[0-9]{1,2}日", "week": "(?:再来|来|今)週", "weekday": "[月火水木金土日]曜", "relative": "明後日|明日|今日", "period": "午前|午後|夕方|正午|早朝|朝|夜", "time": "[0-9]{1,2}時(?:[0-9]{1,2}分)?", "test": "([月火水木金土日]曜|明後日|明日|今日|[0-9]{1,2}月[0-9]{1,2}日)(?:に|の|は|も)?(終日|一日中|1日中)(?:の)?((?:結合|総合|回帰|負荷|受入|単体)?(?:テスト|試験|検証))", "timing": "([月火水木金土日]曜|明後日|明日|今日|[0-9]{1,2}月[0-9]{1,2}日)(?:の)?(午前|午後|夕方|正午|早朝|朝|夜|[0-9]{1,2}時(?:[0-9]{1,2}分)?)", "dependent": "納品|納入|出荷|公開|リリース|移行"}, "aliases": {"リリース": "公開", "納入": "納品", "復帰": "復旧", "回答": "返答", "試験": "テスト"}, "dateFields": ["year", "date", "week", "weekday", "relative", "period", "time"]};
+  const compile = flags => Object.fromEntries(Object.entries(patterns).map(([k, s]) => [k, new RegExp(s, flags)]));
+  const rx = compile("i");
+  const all = compile("gi");
+  const normal = value => value.normalize("NFKC").trim().toLowerCase();
+
+  function text(value) {
+    return normal(value).replace(all.tag, "").replace(/\s+/g, "")
+      .replace(/曜日/g, "曜").replace(/本日/g, "今日")
+      .replace(all.calendar, (_, y, m, d) => (y ? y + "年" : "") + m + "月" + d + "日")
+      .replace(all.clock, (_, hour, colon, minutes) => {
+        const minute = Number(colon || minutes || 0);
+        return hour + "時" + (minute ? minute + "分" : "");
+      });
+  }
+
+  function environments(s) {
+    return new Set(Array.from(s.matchAll(all.environment), m => m[1] || m[2]));
+  }
+
+  function* parts(value, watch) {
+    const context = environments(text(value));
+    for (const raw of value.split(rx.split)) {
+      const valueText = text(raw);
+      if (watch && !valueText.includes(watch)) continue;
+      const subject = valueText.replace(all.environment, "");
+      const words = watch ? [watch] : subject.match(all.topic) || subject.match(all.general);
+      if (!words?.length) continue;
+      const topics = new Set(words.map(word => Object.hasOwn(aliases, word) ? aliases[word] : word));
+      const local = environments(valueText);
+      const env = local.size ? local : context;
+      if (env.size <= 1) yield { raw: raw.trim(), text: valueText, topics, env: [...env][0] || "" };
+    }
+  }
+
+  function dates(text) {
+    const fields = [];
+    for (const key of dateFields) {
+      const values = text.match(all[key]);
+      if (values) fields.push([key, values]);
+    }
+    return fields;
+  }
+
+  // Record the original line that supplied each date; do not compare all pairs of lines.
+  function premises(value, watch) {
+    const byTopic = new Map();
+    for (const old of parts(value, watch)) {
+      const fields = dates(old.text);
+      for (const topic of old.topics) {
+        if (!byTopic.has(topic)) byTopic.set(topic, new Map());
+        const groups = byTopic.get(topic);
+        if (!groups.has(old.env)) groups.set(old.env, { first: old.raw });
+        const group = groups.get(old.env);
+        for (const [key, values] of fields) {
+          if (!group[key]) group[key] = { quote: old.raw, known: new Set() };
+          for (const v of values) group[key].known.add(v);
+        }
+      }
+    }
+    return byTopic;
+  }
+
+  function candidate(groups, env, changed, fields) {
+    if (!groups || (!env && groups.size !== 1)) return "";
+    const group = env ? groups.get(env) || groups.get("") : groups.values().next().value;
+    if (!group) return "";
+    if (changed) return group.first;
+    for (const [key, values] of fields) {
+      if (group[key] && !values.some(v => group[key].known.has(v))) return group[key].quote;
+    }
+    return "";
+  }
+
+  function impact(context, topic, update) {
+    const test = context.match(rx.test);
+    if (!test && topic === "承認") {
+      const task = context.match(rx.dependent);
+      if (task) return "承認の状況が" + task[0] + "の条件に影響するか確認してください。";
+    }
+    if (!test || !["復旧", "納品", "承認", "入荷", "テスト"].includes(topic)) {
+      return "この変更が、記録した決定の条件に影響するか確認してください。";
+    }
+    const timing = update.match(rx.timing);
+    const task = test[1] + "の" + test[2] + test[3];
+    let result;
+    if (timing && timing[1] === test[1] && topic !== "テスト") {
+      result = topic + "が" + timing[1] + timing[2] + "になると、" + task + "に必要な時間が足りない可能性があります。";
+    } else {
+      result = task + "に必要な時間を確保できるか確認してください。";
+    }
+    if (/公開|リリース/.test(context)) result += "公開の可否は別途判断してください。";
+    return result;
+  }
+
+  function compare(decision, news) {
+    const content = decision.content || "";
+    const assumption = decision.assumption || content;
+    const watch = text(decision.watch || "");
+    const context = (decision.assumption || "") + "\n" + content;
+    const tags = new Set(Array.from(normal(context + "\n" + news).matchAll(all.tag), m => m[1]));
+    if (decision.project) tags.add(normal(decision.project));
+    const empty = { matched: false, premise: "", evidence: "", impact: "" };
+    if (tags.size > 1) return { ...empty, reason: "プロジェクトの指定が一致しません。" };
+    const before = premises(assumption, watch);
+    for (const update of parts(news, watch)) {
+      if ([rx.unchanged, rx.question, rx.retracted].some(rule => rule.test(update.text))) continue;
+      const changed = rx.change.test(update.text);
+      if (!changed && !rx.schedule.test(update.text)) continue;
+      const fields = changed ? [] : dates(update.text);
+      for (const topic of update.topics) {
+        const premise = candidate(before.get(topic), update.env, changed, fields);
+        if (!premise) continue;
+        const reason = "「" + topic + (changed ? "」に関する変更の記載があります。" : "」の日時が前提と異なります。");
+        return { matched: true, premise, evidence: update.raw, reason,
+          impact: impact(text(context), topic, update.text) };
+      }
+    }
+    return { ...empty, reason: "同じ対象について、変更や日時の違いを示す記載は見つかりませんでした。" };
+  }
+
+  return { compare };
+})();
+
+// Records are deliberately independent of CLI approvals and of any browser storage.
+const Notebook = (() => {
+  'use strict';
+
+  const format = 'kimeru-notebook';
+  const maxBytes = 8 * 1024 * 1024;
+  const states = {draft:'下書き', sent:'送信確認済み', unknown:'送信不明'};
+  const answers = {none:'追跡なし', waiting:'回答待ち', answered:'回答受領済み'};
+  const choices = {checking:'確認中', postponed:'延期を決定', kept:'予定を維持', unrelated:'別件'};
+  const edits = {edited:'記録を更新', replaced:'決定を置き換え', cancelled:'決定を取り消し', ended:'有効期限を終了'};
+  const labels = {...choices, ...edits};
+  const statuses = {active:'有効', postponed:'延期決定', cancelled:'取り消し済み', ended:'期限終了'};
+
+  function today(now = new Date()) {
+    return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
+  }
+  function requireThat(value, message = '記録の形式が正しくありません。Kimeruから書き出したJSONを選んでください。') {
+    if (!value) throw new Error(message);
+  }
+  function object(value) {
+    requireThat(value && typeof value === 'object' && !Array.isArray(value));
+    return value;
+  }
+  function string(value = '', required = false) {
+    requireThat(typeof value === 'string' && value.length <= 20000 && (!required || value.trim()));
+    return value.trim();
+  }
+  function yesNo(value) {
+    requireThat(typeof value === 'boolean');
+    return value;
+  }
+  function oneOf(value, options) {
+    requireThat(typeof value === 'string' && Object.prototype.hasOwnProperty.call(options, value));
+    return value;
+  }
+  function day(value) {
+    if (value === '') return value;
+    requireThat(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value, '日付を確認してください。');
+    return value;
+  }
+  function timestamp(value) {
+    requireThat(typeof value === 'string' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value);
+    return value;
+  }
+  function contact(raw) {
+    const c = object(raw);
+    const state = oneOf(c.state, states);
+    const answer = oneOf(c.answer, answers);
+    requireThat(state === 'sent' || answer === 'none', '回答を追跡するには、まず送信履歴を確認してください。');
+    const result = {to:string(c.to,true), text:string(c.text), state, done:yesNo(c.done), answer};
+    if (c.followup) result.followup = oneOf(c.followup, choices);
+    if (c.thread !== undefined) {
+      requireThat(typeof c.thread === 'string' && /^[a-f0-9]{32}$/.test(c.thread));
+      result.thread = c.thread;
+    }
+    return result;
+  }
+  function promise(raw) {
+    const p = object(raw);
+    return {who:string(p.who), to:string(p.to), what:string(p.what,true), due:string(p.due),
+      condition:string(p.condition), done:yesNo(p.done), mine:yesNo(p.mine)};
+  }
+  function list(items, parse) {
+    requireThat(Array.isArray(items));
+    return items.map(parse);
+  }
+  // Parse known fields only, including historical snapshots. Never merge untrusted JSON into a model.
+  function fields(raw) {
+    const r = object(raw);
+    const row = {project:string(r.project), content:string(r.content), reason:string(r.reason),
+      assumption:string(r.assumption), evidence:string(r.evidence), source:string(r.source),
+      until:day(r.until), tracked:yesNo(r.tracked), status:oneOf(r.status,statuses),
+      contacts:list(r.contacts,contact), promises:list(r.promises,promise)};
+    requireThat(row.content || row.contacts.length || row.promises.length, '決定・連絡・約束を少なくとも1つ入力してください。');
+    requireThat(!row.tracked || row.content, '追跡する決定を入力してください。');
+    return row;
+  }
+  function logEntry(raw) {
+    const e = object(raw);
+    const item = {at:timestamp(e.at), action:oneOf(e.action,labels), reason:string(e.reason)};
+    if (item.action in choices) {
+      requireThat(typeof e.key === 'string' && /^[a-f0-9]{64}$/.test(e.key));
+      return {...item, key:e.key, news:string(e.news)};
+    }
+    return {...item, before:fields(e.before)};
+  }
+  function parseRecord(raw) {
+    const r = object(raw);
+    requireThat(typeof r.id === 'string' && /^[a-f0-9]{32}$/.test(r.id));
+    return {id:r.id, created:timestamp(r.created), ...fields(r), history:list(r.history,logEntry)};
+  }
+  const hex = bytes => Array.from(bytes, n=>n.toString(16).padStart(2,'0')).join('');
+  const newId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+  function create(input) {
+    return {id:newId(), created:new Date().toISOString(),
+      ...fields({project:'',content:'',tracked:false,until:'',contacts:[],promises:[],...input,status:'active'}), history:[]};
+  }
+  function active(row, date = today()) {
+    return !!row.content && row.tracked && row.status === 'active' && (!row.until || row.until >= date);
+  }
+  function status(row, date = today()) {
+    if (!row.content) return '連絡・約束';
+    if (row.status !== 'active') return statuses[row.status];
+    if (row.until && row.until < date) return '期限終了';
+    return row.tracked ? '追跡中' : '追跡なし';
+  }
+  function title(row) {
+    return row.content || row.promises[0]?.what || (row.contacts[0].to + 'への連絡');
+  }
+  function edit(row, input, action = 'edited', reason = '', forgetOriginal = action === 'edited') {
+    oneOf(action,edits);
+    const next = fields({...input, status:action === 'replaced' ? 'active' : action === 'edited' ? row.status : action});
+    const before = fields(row);
+    if (JSON.stringify(next) === JSON.stringify(before) && action === 'edited') return row;
+    const history = [...row.history,{at:new Date().toISOString(),action,reason:string(reason),before}];
+    // Clearing the original must not leak it through a previous version on a later full export.
+    const clear = forgetOriginal && before.source && !next.source;
+    return {...row, ...next, history:clear ? history.map(e=>e.before?.source === before.source
+      ? {...e,before:{...e.before,source:''}} : e) : history};
+  }
+  // A comparison key lets a notebook omit the incoming text without losing "already reviewed".
+  async function key(row, news) {
+    const normalized = news.normalize('NFKC').replace(/\s+/gu,'').replace(/[。.!！]+$/u,'');
+    requireThat(normalized, '新着の内容を入力してください。');
+    const bytes = new TextEncoder().encode(row.id + '\n' + normalized);
+    return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+  }
+  function latest(row) {
+    const actions = new Map();
+    for (const e of row.history) {
+      if (e.action === 'replaced') actions.clear();
+      else if (e.key) actions.set(e.key,e);
+    }
+    return actions;
+  }
+  const seen = (row, key) => latest(row).get(key);
+  const pending = row => Array.from(latest(row).values()).filter(e => e.action === 'checking');
+  // Only a draft explicitly created as a follow-up shares a thread with a send.
+  // Never combine independent contacts just because their display names are equal.
+  function outreach(row) {
+    const groups = new Map();
+    for (const [index,c] of row.contacts.entries()) {
+      const key = c.thread ? c.thread + ':' + c.to : index;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({contact:c,index});
+    }
+    const result = [];
+    for (const items of groups.values()) {
+      const uncertain = items.find(item=>item.contact.state === 'unknown');
+      const sent = items.slice().reverse().find(item=>item.contact.state === 'sent');
+      const drafts = items.filter(item=>item.contact.state === 'draft');
+      if (uncertain) result.push(uncertain);
+      else if (sent && drafts.length <= 1) {
+        result.push({...sent,saved:drafts[0]?.contact,draftIndex:drafts[0]?.index});
+      } else result.push(...items);
+    }
+    return result;
+  }
+  function judge(row, review, date = today(), drafts = new Map()) {
+    requireThat(active(row,date), 'この決定は追跡の対象外です。');
+    const action = oneOf(review.action,choices);
+    const previous = seen(row, review.key);
+    requireThat(!previous || (previous.action === 'checking' && action !== 'checking'), '同じ新着をすでに確認しています。');
+    const event = logEntry({...review, action, at:new Date().toISOString()});
+    let updated = row;
+    if (drafts.size) {
+      requireThat(action !== 'unrelated');
+      const contacts = [...row.contacts];
+      const plans = new Map(outreach(row).map(item=>[item.index,item]));
+      for (const [index,text] of drafts) {
+        const plan = plans.get(index);
+        requireThat(plan && plan.contact.state !== 'unknown');
+        const old = plan.contact;
+        const draft = {to:old.to, state:'draft', text:string(text,true), followup:action, done:false, answer:'none'};
+        // Keep the prior send (and any open wait) separate. An unsent draft can be revised in place.
+        if (old.state === 'sent') {
+          draft.thread = old.thread || newId();
+          contacts[index] = {...old,thread:draft.thread};
+          contacts[plan.draftIndex ?? contacts.length] = draft;
+        } else contacts[index] = draft;
+      }
+      updated = edit(row,{...row,contacts},'edited','見直し後の下書きを記録');
+    }
+    return {...updated, status:action === 'postponed' ? 'postponed' : row.status, history:[...updated.history,event]};
+  }
+  function queues(rows, date = today()) {
+    const review = [], mine = [], waiting = [];
+    for (const row of rows) {
+      if (active(row,date)) review.push({row, pending:pending(row).length});
+      row.promises.forEach((p,i) => { if (p.mine && !p.done) mine.push({row, item:p, index:i}); });
+      row.contacts.forEach((c,i) => { if (c.state === 'sent' && c.answer === 'waiting') waiting.push({row,item:c,index:i}); });
+    }
+    return [review.sort((a,b) => b.pending-a.pending),mine,waiting];
+  }
+  function instructions(c, action, row, saved) {
+    if (action === 'unrelated') return null;
+    if (c.state === 'unknown') return {label:'先に送信履歴を確認', text:'', hint:'送信の有無が分かるまで、再送や訂正を控えてください。'};
+    const topic = row.content.match(/公開|リリース|納品|出荷|移行|検収|提供開始/)?.[0] || '';
+    const schedule = topic ? topic + 'の予定' : '本件の予定';
+    const sent = c.state === 'sent';
+    const previous = saved || (!sent && c);
+    if (previous?.followup === action && previous.text)
+      return {label:'記録済みの下書き', hint:'前の文案です。今回の状況と合っているか確認してください。', text:previous.text};
+    if (action === 'kept') {
+      return sent
+        ? {label:'状況説明案', hint:'変更がなければ訂正は不要です。必要な場合のみお使いください。',
+           text:schedule + 'は維持することにしました。'}
+        : {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。',
+           text:c.followup ? schedule + 'は維持することにしました。' : c.text};
+    }
+    const changed = action === 'postponed';
+    if (sent) {
+      return changed
+        ? {label:'訂正案',hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。',
+           text:schedule + 'を変更し、延期することにしました。'}
+        : {label:'状況説明案', hint:'延期を決める前に、どの条件を伝えていたか確認してください。',
+           text:schedule + 'について、変更の影響を確認中です。'};
+    }
+    return {label:'下書きを保留・修正',hint:'元の下書きは送らず、必要なら次の文案に差し替えてください。',
+      text:(changed ? (topic || '本件') + 'の延期が決まりました。' : schedule + 'への影響を確認中です。') +
+        '日程に合わせた作業は、いったんお待ちください。'};
+  }
+
+  function read(text) {
+    requireThat(new TextEncoder().encode(text).length <= maxBytes, 'JSONは8 MB以内に分けてください。');
+    let data;
+    try { data = JSON.parse(text.replace(/^\uFEFF/,'')); }
+    catch { throw new Error('JSONを読み取れません。ファイルの内容をご確認ください。'); }
+    requireThat(object(data).format === format && data.version === 1);
+    const records = list(data.records, parseRecord);
+    requireThat(records.length > 0 && new Set(records.map(r => r.id)).size === records.length);
+    for (const row of records) ensureFits(row);
+    return records;
+  }
+  function ensureFits(row) {
+    const json = JSON.stringify({format,version:1,records:[row]},null,2) + '\n';
+    requireThat(new TextEncoder().encode(json).length <= maxBytes,
+      'この記録だけで8 MBを超えます。今の記録を書き出し、新規の記録に分けてください。');
+  }
+  function dump(rows, selected, includeText = false) {
+    const ids = new Set(selected);
+    const records = rows.filter(row => ids.has(row.id)).map(parseRecord);
+    requireThat(records.length, '書き出す記録を選んでください。');
+    function removeText(fields) {
+      fields.source = '';
+      fields.contacts.forEach(c => { c.text = ''; });
+    }
+    if (!includeText) for (const row of records) {
+      removeText(row);
+      for (const e of row.history) {
+        if (e.before) removeText(e.before);
+        if (e.key) e.news = '';
+      }
+    }
+    const text = JSON.stringify({format,version:1,records},null,2) + '\n';
+    requireThat(new TextEncoder().encode(text).length <= maxBytes, '8 MBを超えます。記録を分けて書き出してください。');
+    return text;
+  }
+  // Escape user-provided Markdown too. A rendered note must not introduce embedded images or HTML.
+  function markdown(rows) {
+    const lines = ['# Kimeru の記録',''];
+    const escape = text => text.replace(/[\\\x60*_[\]{}()#+.!|~<>$&=-]/g,'\\$&').replace(/[\r\n]+/g,' ');
+    const line = (name,value) => { if (value) lines.push('- **' + name + '**　' + escape(value)); };
+    function describe(row) {
+      line('案件',row.project);
+      line('決定',row.content);
+      line('理由',row.reason);
+      line('前提',row.assumption);
+      line('根拠',row.evidence);
+      line('受け取った文章',row.source);
+      line('見直し期限',row.until);
+      for (const c of row.contacts) {
+        line('連絡', [c.to,c.followup && choices[c.followup]+'後の連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
+      }
+      for (const p of row.promises) {
+        line('約束',[p.done ? '完了' : '未完了', p.mine ? '自分が返す' : '',p.who,
+          p.to && p.to+'へ',p.what,p.due && '期限 '+p.due,p.condition && '条件 '+p.condition].filter(Boolean).join(' ・ '));
+      }
+    }
+    for (const [i,row] of rows.entries()) {
+      lines.push('## ' + (i+1) + '　' + status(row),'');
+      line('記録日時',row.created);
+      describe(row);
+      for (const e of row.history) {
+        lines.push('', '### ' + labels[e.action] + '　' + e.at, '');
+        line('判断の理由',e.reason);
+        line('新着',e.news);
+        if (e.before) { lines.push('', '**変更前**', ''); describe(e.before); }
+      }
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+  return {today,states,answers,choices,labels,create,edit,active,status,title,key,seen,pending,judge,queues,
+    outreach,instructions,read,dump,markdown,maxBytes,ensureFits};
+})();
+
+// Native controls, text nodes only. All data stays in this document until a user exports it.
+const $ = id => document.getElementById(id);
+const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), undo:null, sample:null};
+const MAX = 20000;
+
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  for (const child of children) if (child != null) node.append(child);
+  return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use = document.createElementNS(svg.namespaceURI,'use');
+  svg.setAttribute('class','ico');
+  svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href','#i-' + name);
+  svg.append(use);
+  return svg;
+}
+
+function button(text, style, fn, symbol) {
+  const b = el('button', style, symbol ? icon(symbol) : null, text);
+  b.type = 'button';
+  b.addEventListener('click',fn);
+  return b;
+}
+
+function summary(text, ...items) {
+  return el('details','',el('summary','',text),...items);
+}
+
+function hint(text) { return el('p','muted',text); }
+function tag(text, style = '') { return el('span','tag ' + style,text); }
+function short(text, n = 66) {
+  const line = text.replace(/\s+/g,' ');
+  return line.length > n ? line.slice(0,n) + '…' : line;
+}
+function timeOf(iso) {
+  return new Date(iso).toLocaleString('ja-JP',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+function reveal(node, start = false) {
+  node.hidden = false;
+  node.focus({preventScroll:true});
+  const rect = node.getBoundingClientRect();
+  if (start || rect.top < 0 || rect.bottom > window.innerHeight)
+    node.scrollIntoView({block:'start'});
+}
+
+let toastTimer;
+function dismissNotice() {
+  clearTimeout(toastTimer);
+  $('toast').hidden = true;
+  $('toast').textContent = '';
+}
+document.addEventListener('click',dismissNotice,true);
+document.addEventListener('input',dismissNotice,true);
+function notice(message) {
+  const toast = $('toast');
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(dismissNotice,4000);
+}
+function message(id, text, input) {
+  $(id).replaceChildren(el('p','feedback',text));
+  if (input) input.focus();
+}
+function ask(title, text, accept, danger = false) {
+  const dialog = $('confirm');
+  if (dialog.open) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const question = el('h2','',title);
+    question.id = 'question';
+    const cancel = button('キャンセル','outline',()=>dialog.close('no'));
+    const ok = button(accept,danger ? 'danger' : 'primary',()=>dialog.close('yes'));
+    dialog.replaceChildren(el('div','modal-body',question,el('p','preserve',text),
+      el('div','row end',cancel,ok)));
+    dialog.returnValue = '';
+    dialog.addEventListener('close',()=>{ dialog.replaceChildren(); resolve(dialog.returnValue === 'yes'); },{once:true});
+    dialog.showModal();
+    (danger ? cancel : ok).focus();
+  });
+}
+
+function modalHeader(title, id, close) {
+  const heading = el('h2','',title);
+  heading.id = id;
+  const cancel = button('','quiet square',close,'close');
+  cancel.setAttribute('aria-label','閉じる');
+  return el('div','modal-top row spread',heading,cancel);
+}
+
+function input(value = '', placeholder = '', rows = 0) {
+  const node = el(rows ? 'textarea' : 'input');
+  if (rows) node.rows = rows;
+  node.value = value;
+  node.maxLength = MAX;
+  node.placeholder = placeholder;
+  node.autocomplete = 'off';
+  node.spellcheck = false;
+  return node;
+}
+function pick(values, selected) {
+  const node = el('select');
+  for (const [value,label] of Object.entries(values)) node.add(new Option(label,value));
+  node.value = selected;
+  return node;
+}
+function field(text, control) { return el('label','field',el('span','',text),control); }
+function box(label, checked = false) {
+  const control = el('input');
+  control.type = 'checkbox';
+  control.checked = checked;
+  return {control, label:el('label','checkbox',control,el('span','',label))};
+}
+
+async function copyText(control, output) {
+  if (!control.value.trim()) return;
+  function feedback(text) {
+    if (output) output.textContent = text;
+    else notice(text);
+  }
+  try {
+    await navigator.clipboard.writeText(control.value);
+  } catch {
+    control.focus();
+    control.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* leave the selection for manual copy */ }
+    if (!copied) {
+      feedback('文面を選択しました。端末のコピー操作をお使いください。');
+      return;
+    }
+  }
+  feedback('コピーしました。送信状況や作業の記録は変わりません。');
+}
+
+// Highlight the actual excerpts without interpreting a single character as markup.
+function excerpt(label, body, fragments, style = '') {
+  const text = el('p','preserve');
+  const ranges = [];
+  for (const part of fragments) {
+    if (!part) continue;
+    const start = body.indexOf(part);
+    if (start !== -1) ranges.push([start,start + part.length]);
+  }
+  let end = 0;
+  for (const [left,right] of ranges.sort((a,b)=>a[0]-b[0] || b[1]-a[1])) {
+    if (right <= end) continue;
+    if (left > end) text.append(body.slice(end,left));
+    text.append(el('mark','',body.slice(Math.max(end,left),right)));
+    end = right;
+  }
+  text.append(body.slice(end));
+  const block = el('div','excerpt ' + style,el('strong','eyebrow',label),text);
+  // Keep long inputs available without pushing the actionable parts below thousands of lines.
+  if (body.length > 550 || body.split('\n').length > 8) {
+    const long = summary('全文を表示', text);
+    const snippets = Array.from(new Set(fragments.filter(Boolean))).map(word => el('mark','',word));
+    const preview = el('p','preserve',short(body,150));
+    if (snippets.length) preview.append(el('span','row',...snippets));
+    block.replaceChildren(block.firstChild,preview,long);
+  }
+  return block;
+}
+
+function go(page, focus = true) {
+  ui.page = page;
+  for (const panel of document.querySelectorAll('.page')) panel.hidden = panel.id !== page;
+  for (const b of document.querySelectorAll('nav button')) {
+    if (b.dataset.page === page) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  }
+  $('overview').hidden = page === 'records';
+  if (page === 'records') renderRecords();
+  if (focus) {
+    $('main').focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+}
+
+function refresh() {
+  $('record-count').textContent = String(ui.rows.length);
+  $('record-count').hidden = !ui.rows.length;
+  $('files').classList.toggle('dirty', ui.dirty.size > 0);
+  $('files').title = ui.dirty.size ? 'まだJSONに書き出していない変更があります' : 'JSONの保存・読み込みとMarkdown出力';
+  renderQueues();
+  updateTargets();
+  if (ui.page === 'records') renderRecords();
+}
+
+function put(row) {
+  Notebook.ensureFits(row);
+  const firstTracked = Notebook.active(row) && !ui.rows.some(r => Notebook.active(r));
+  ui.rows = [row,...ui.rows.filter(r => r.id !== row.id)];
+  ui.dirty.add(row.id);
+  refresh();
+  if (firstTracked && !past.value.trim() && !news.value.trim()) updateTargets('all');
+}
+function getRow(id) { return ui.rows.find(r => r.id === id); }
+
+function resetOutput(id) {
+  $(id).hidden = true;
+  $(id).replaceChildren();
+}
+
+function confirmExample(edited) {
+  return !edited || ask('入力を架空の例に置き換えますか？','編集している文章が置き換わります。すでに記録した内容は変わりません。','例に置き換える',true);
+}
+
+const queueNames = ['見直す決定','自分が返す約束','相手の回答待ち'];
+const queueIcons = ['review','reply','clock'];
+function renderQueues() {
+  const queues = Notebook.queues(ui.rows);
+  $('queues').replaceChildren(...queues.map((items, index)=>{
+    const head = el('div','row',icon(queueIcons[index]),el('h3','',queueNames[index]), el('span','number',String(items.length)));
+    const group = el('div','queue',head);
+    if (!items.length) group.append(hint('該当する記録はありません'));
+    for (const {row,item,pending} of items.slice(0,3)) {
+      const text = index === 0 ? ((pending ? '確認中　' : '') + row.content)
+        : index === 1 ? [item.to && item.to+'へ',item.what,item.due].filter(Boolean).join(' ・ ')
+        : item.to + '　' + (row.status !== 'active' ? '【' + Notebook.status(row) + '】' : '') + Notebook.title(row);
+      const link = button(short(text,46),'entry',()=>openRecord(row.id));
+      link.title = text;
+      group.append(link);
+    }
+    if (items.length > 3) group.append(button('すべて見る','link',()=>{ui.filter = index+1; go('records');}));
+    return group;
+  }));
+}
+
+function openRecord(id) {
+  ui.filter = 0;
+  go('records');
+  const card = $('r-' + id);
+  if (card) {
+    card.open = true;
+    reveal(card.firstChild,true);
+  }
+}
+
+function describe(row) {
+  const info = el('dl','facts');
+  for (const [name,value] of [['案件',row.project],['決定',row.content],['理由',row.reason],['前提',row.assumption],
+    ['根拠',row.evidence],['受け取った文章',row.source],['見直し期限',row.until]]) {
+    if (value) info.append(el('dt','',name),el('dd','preserve',value));
+  }
+  return info;
+}
+
+function contactInfo(c) {
+  return el('div','line-item',el('div','row',el('strong','',c.to),c.followup ? tag(Notebook.choices[c.followup] + '後の連絡','neutral') : null,
+    tag(Notebook.states[c.state], c.state === 'unknown' ? 'warn' : ''),
+    tag(c.done ? '作業完了' : '作業未完了','neutral'), c.answer === 'none' ? null : tag(Notebook.answers[c.answer],'neutral')),
+    c.text ? el('p','preserve',c.text) : null);
+}
+
+function promiseInfo(p) {
+  const parts = [p.who || (p.mine ? '自分' : '担当未記録'), p.to && p.to+'へ', p.due && '期限　'+p.due, p.condition && '条件　'+p.condition];
+  return el('div','line-item',el('div','row',el('strong','preserve',p.what),tag(p.done ? '完了' : '未完了',p.done ? 'neutral' : '')),
+    hint(parts.filter(Boolean).join(' ・ ')));
+}
+
+function historyView(row) {
+  const section = summary('変更前の内容と判断履歴（' + row.history.length + '件）');
+  for (const e of row.history.slice().reverse()) {
+    const entry = el('div','event',el('div','row',el('strong','',Notebook.labels[e.action]),hint(timeOf(e.at))));
+    if (e.reason) entry.append(el('p','preserve','理由　' + e.reason));
+    if (e.news) entry.append(el('p','preserve','新着　' + e.news));
+    else if (e.key) entry.append(hint('新着の原文は保存されていません。'));
+    if (e.before) entry.append(summary('変更前を読む',describe(e.before),
+      ...e.before.contacts.map(contactInfo),...e.before.promises.map(promiseInfo)));
+    section.append(entry);
+  }
+  return section;
+}
+
+function renderCard(row) {
+  const head = el('summary','',el('span','card-title',
+    el('span','row',tag(Notebook.status(row)),row.project ? el('strong','',short(row.project,50)) : null,
+      el('span','muted',timeOf(row.created)), ui.dirty.has(row.id) ? tag('未保存','warn') : null),
+    el('strong','',short(Notebook.title(row),115))));
+  const block = el('div','card-body',describe(row));
+  const card = el('details','sheet record',head,block);
+  card.id = 'r-' + row.id;
+  const active = Notebook.active(row);
+  const actionRow = el('div','row',button('内容・連絡先を編集','outline compact',()=>openEditor({row}),'pencil'));
+  if (active) actionRow.prepend(button('新着と比較','primary compact',()=>compareRecord(row),'review'));
+  if (row.content) actionRow.append(button('決定を置き換える','link',()=>openEditor({row,action:'replaced'})));
+  block.append(actionRow);
+  if (active) for (const e of Notebook.pending(row)) {
+    block.append(el('div','note',el('strong','','確認中　' + timeOf(e.at)),
+      el('p','preserve',e.news || '新着の原文は保存されていません。'),e.reason ? hint(e.reason) : null,
+      button('判断を続ける','outline compact',()=>resumeReview(row,e))));
+  }
+  const recent = row.history.slice().reverse().find(e => e.key || e.action === 'replaced');
+  if (recent?.key && recent.action !== 'unrelated' && (active || row.status === 'postponed')) {
+    block.append(el('div','row',tag(Notebook.choices[recent.action]), recent.reason ? hint(recent.reason) : null));
+    if (row.contacts.length) block.append(summary('相手ごとの対応案を見る',hint('ここでの編集はコピー用です。記録の変更は「内容・連絡先を編集」から行ってください。'),contactAdvice(row,recent.action)));
+  }
+  if (row.contacts.length) block.append(el('h3','','連絡と回答'));
+  row.contacts.forEach((c,i)=>{
+    const area = contactInfo(c);
+    const actions = el('div','row');
+    function change(patch) {
+      const contacts = row.contacts.map((contact,n)=>i===n ? {...c,...patch} : contact);
+      if (!putChange(row,{...row,contacts})) return;
+      openRecord(row.id);
+    }
+    actions.append(button(c.done ? '連絡作業を未完了に戻す' : '連絡作業を完了にする','link',()=>change({done:!c.done})));
+    if (c.state === 'sent') {
+      if (c.answer === 'waiting') actions.append(button('回答を受領','link',()=>change({answer:'answered'})));
+      else actions.append(button(c.answer === 'answered' ? '回答待ちに戻す' : '回答を待つ','link',()=>change({answer:'waiting'})));
+    } else if (c.state === 'unknown') actions.append(hint('送信履歴を確認し、「内容・連絡先を編集」で更新してください。'));
+    area.append(actions);
+    block.append(area);
+  });
+  if (row.promises.length) block.append(el('h3','','約束'));
+  row.promises.forEach((p,i)=>{
+    const area = promiseInfo(p);
+    area.append(button(p.done ? '未完了に戻す' : '約束を完了にする','link',()=>{
+      const promises = row.promises.map((item,n)=>i===n ? {...p,done:!p.done} : item);
+      if (!putChange(row,{...row,promises})) return;
+      openRecord(row.id);
+    }));
+    block.append(area);
+  });
+  if (row.history.length) block.append(historyView(row));
+  const meta = el('div','row housekeeping');
+  if (row.content && row.status === 'active') {
+    for (const [action,label] of [['ended','期限を終了'],['cancelled','決定を取り消す']]) {
+      meta.append(button(label,'quiet',()=>openEditor({row,action})));
+    }
+  }
+  meta.append(button('記録を削除','remove link',async ()=>{
+    if (!await ask('この記録を削除しますか？','このタブの判断履歴・連絡・約束も削除します。書き出し済みのファイルは残ります。','削除する',true)) return;
+    ui.rows = ui.rows.filter(r=>r.id !== row.id);
+    ui.dirty.delete(row.id);
+    resetComparison();
+    refresh();
+    notice('このタブから記録を削除しました。');
+  }));
+  block.append(meta);
+  return card;
+}
+
+function putChange(row, content) {
+  try { put(Notebook.edit(row,content)); resetComparison(); return true; }
+  catch (error) { notice(error.message); return false; }
+}
+
+function renderRecords() {
+  const groups = [ui.rows,...Notebook.queues(ui.rows).map(items=>Array.from(new Set(items.map(v=>v.row))))];
+  $('record-filter').replaceChildren(...['すべて',...queueNames].map((name,i)=>{
+    const b = button(name + ' ' + groups[i].length, 'outline compact',()=>{
+      ui.filter = i;
+      renderRecords();
+      $('record-filter').children[i].focus();
+    });
+    b.setAttribute('aria-pressed',String(ui.filter === i));
+    return b;
+  }));
+  const rows = groups[ui.filter];
+  const list = $('record-list');
+  list.replaceChildren(...rows.map(renderCard));
+  if (!rows.length) list.append(el('div','sheet empty',el('h3','',ui.rows.length ? '該当する記録はありません' : 'まだ記録はありません'),
+    hint('決定や約束を追加するか、前回保存したJSONを読み込めます。'),button('JSONを読み込む','outline',openFiles,'folder')));
+}
+
+function subform(title, container, fields, values) {
+  const group = el('fieldset','subform',el('legend','',title),...fields);
+  group.append(button('この欄を外す','quiet remove',()=>{ group.remove(); container.dispatchEvent(new Event('input',{bubbles:true})); }));
+  group.readValues = values;
+  container.append(group);
+  return group;
+}
+
+function addContact(container, initial = {}) {
+  const to = input(initial.to,'例　営業');
+  to.required = true;
+  const state = pick(Notebook.states, initial.state || 'draft');
+  const body = input(initial.text,'連絡文は省略できます',2);
+  const done = box('連絡作業は完了',initial.done);
+  const answer = pick(Notebook.answers,initial.answer || 'none');
+  const warning = el('div','muted');
+  warning.setAttribute('role','status');
+  let sameContact = true;
+  function revise() {
+    sameContact = to.value.trim() === initial.to;
+    if (state.value === 'draft' && !done.control.checked) return;
+    state.value = 'draft';
+    done.control.checked = false;
+    reflect();
+    warning.textContent = '宛先または文面が変わったため、未完了の下書きに戻しました。送信と回答は改めて確認してください。';
+  }
+  to.oninput = body.oninput = revise;
+  function reflect() {
+    answer.disabled = state.value !== 'sent';
+    if (answer.disabled) answer.value = 'none';
+  }
+  state.onchange = ()=>{ warning.textContent = ''; reflect(); };
+  reflect();
+  return subform('連絡先',container,[
+    field('相手（必須）',to),field('連絡文',body),warning,
+    el('div','pair',field('送信状況',state),field('相手の回答',answer)),done.label
+  ],()=>({to:to.value.trim(),state:state.value,text:body.value,done:done.control.checked,answer:answer.value,
+    thread:sameContact && !(initial.state === 'sent' && state.value === 'draft') ? initial.thread : undefined,
+    followup:sameContact ? initial.followup : undefined}));
+}
+
+function addPromise(container, initial = {}) {
+  const who = input(initial.who,'例　佐藤さん'), to = input(initial.to,'例　営業');
+  const what = input(initial.what,'例　公開可否を連絡する',2);
+  what.required = true;
+  const due = input(initial.due,'例　金曜午前。未定なら空欄');
+  const condition = input(initial.condition,'例　復旧を確認後');
+  const done = box('この約束は完了',initial.done);
+  const mine = box('自分が返す約束に表示',initial.mine ?? true);
+  return subform('約束',container,[
+    field('何をするか（必須）',what),el('div','pair',field('誰が',who),field('誰に',to)),
+    el('div','pair',field('いつまでに',due),field('条件',condition)),el('div','row',mine.label,done.label)
+  ],()=>({who:who.value,to:to.value,what:what.value,due:due.value,condition:condition.value,done:done.control.checked,mine:mine.control.checked}));
+}
+
+// Optional fields are explicit. Starting an editor never saves the text or changes delivery status.
+function openEditor({row, seed = {}, reply = '', source = '', action = 'edited', onSave} = {}) {
+  const modal = $('editor'), r = row || seed;
+  const closing = ['cancelled','ended'].includes(action), replacing = action === 'replaced';
+  const inactive = row && !replacing && (row.status !== 'active' || (row.until && row.until < Notebook.today()));
+  const title = !row ? '決定・連絡・約束を記録' : action === 'edited' ? '記録を編集' : Notebook.labels[action];
+  const form = el('form','editor-form');
+  form.autocomplete = 'off';
+  let modified = false;
+  const problem = el('div','');
+  problem.id = 'edit-problem';
+  problem.setAttribute('role','alert');
+  const project = input(r.project,'例　春の新機能');
+  const content = input(r.content,'例　木曜に終日テストできれば金曜午前に公開する',2);
+  const reason = input(replacing ? '' : r.reason,'この判断にした理由');
+  const assumption = input(r.assumption,'例　QA環境が水曜中に復旧する',2);
+  const evidence = input(replacing ? '' : r.evidence,'会議名、発言者、確認日など');
+  const change = input('','変更の背景や判断の理由',2);
+  const track = box('この決定を見直しの対象にする',!!r.tracked);
+  const until = input(replacing ? '' : r.until);
+  until.type = 'date';
+  until.max = '9999-12-31';
+  const trackingHint = hint('');
+  function trackingOptions() {
+    track.control.disabled = !!inactive;
+    until.disabled = !!inactive || !track.control.checked;
+    trackingHint.textContent = inactive ? '追跡を終了した決定です。再開するには「決定を置き換える」を選んでください。'
+      : track.control.checked ? '期限が空欄なら手動で終了するまで追跡します。連絡作業が終わっても、決定は有効です。'
+        : '見直す決定に追加するにはチェックしてください。期限は任意です。';
+  }
+  track.control.onchange = trackingOptions;
+  trackingOptions();
+  const keep = box(r.source ? '受け取った文章を残す（外すと同じ原文を履歴からも除きます）' : '受け取った文章を根拠として残す',!!r.source && !replacing);
+  const original = replacing ? '' : r.source || source;
+  const contacts = el('div','subforms'), promises = el('div','subforms');
+  const inner = el('div','modal-body');
+  function addLine(type, initial) {
+    const group = type === 'contact' ? addContact(contacts,initial) : addPromise(promises,initial);
+    modified = true;
+    group.querySelector('textarea,input').focus();
+  }
+  if (closing) {
+    inner.append(el('p','preserve',row.content),hint('この決定の見直しを止めます。連絡の記録、約束、以前の判断は残ります。'),field('理由',change));
+  } else {
+    inner.append(hint('必要な欄だけ入力してください。次回使うには「保存・読込」からJSONを書き出します。'));
+    if (reply) inner.append(el('div','note',el('strong','','今の返信案を使う'),el('p','preserve',short(reply,120)),
+      el('div','row',
+        button('約束に使う','outline compact',()=>addLine('promise',{what:reply,mine:true})),
+        button('連絡文に使う','outline compact',()=>addLine('contact',{text:reply})),
+        button('決定に使う','outline compact',async ()=>{
+          if (content.value && !await ask('決定の欄を置き換えますか？', '編集中の決定を返信案に置き換えます。','置き換える',true)) return;
+          content.value = reply;
+          modified = true;
+          content.focus();
+        }))));
+    inner.append(field('案件名',project), field(replacing ? '新しい決定' : '決定したこと',content),
+      field('前提・条件',assumption),el('div','pair',field('決定の理由',reason),field('根拠のメモ',evidence)));
+    if (original) inner.append(keep.label,summary('受け取った文章を確認',el('p','preserve',original)));
+    inner.append(el('div','note',track.label,field('見直し期限（当日を含む）',until),trackingHint));
+    for (const c of r.contacts || []) addContact(contacts,c);
+    for (const p of r.promises || []) addPromise(promises,p);
+    inner.append(el('h3','','相手ごとの連絡'),hint('「送信確認済み」は実際の送信を確かめた場合だけ選びます。'),
+      contacts,button('連絡先を追加','outline compact',()=>addLine('contact',{}),'add'),
+      el('h3','','約束'),promises,button('約束を追加','outline compact',()=>addLine('promise',{}),'add'));
+    if (row) inner.append(field('変更理由',change),hint(inactive ? '以前の記録は履歴に残ります。この編集で追跡は再開しません。'
+      : '以前の記録は履歴に残ります。決定や前提を書き換えると、置き換え後の決定として新たに照合します。'));
+  }
+  const close = async () => {
+    if (!modified || await ask('編集をやめますか？','この画面の変更は記録されません。','編集をやめる',true)) modal.close();
+  };
+  const submit = el('button',closing ? 'danger' : 'primary',closing ? title : row ? '変更を記録' : 'このタブに記録');
+  submit.type = 'submit';
+  const footer = el('div','modal-bottom',problem,el('div','row end',button('キャンセル','quiet',close),submit));
+  form.append(modalHeader(title,'edit-title',close),inner,footer);
+  form.oninput = () => {modified = true; problem.replaceChildren();};
+  form.onsubmit = e=>{
+    e.preventDefault();
+    try {
+      const inputRow = closing ? row : {project:project.value,content:content.value,reason:reason.value,assumption:assumption.value,
+        evidence:evidence.value,source:keep.control.checked ? original : '',until:track.control.checked || inactive ? until.value : '',tracked:track.control.checked,
+        contacts:Array.from(contacts.children,g=>g.readValues()),promises:Array.from(promises.children,g=>g.readValues())};
+      if (!closing && (track.control.checked || replacing || r.content) && !content.value.trim())
+        throw new Error('決定したことを入力してください。');
+      if (!closing && !content.value.trim() && (reason.value || assumption.value || inputRow.until))
+        throw new Error('理由・前提・期限に対応する決定を入力してください。');
+      if (!closing && (inputRow.contacts.some(c=>!c.to) || inputRow.promises.some(p=>!p.what.trim())))
+        throw new Error('追加した連絡先と約束の必須欄をご確認ください。');
+      const changed = row && !closing && !inactive && (row.content !== content.value.trim() || row.assumption !== assumption.value.trim());
+      const saved = row ? Notebook.edit(row,inputRow,changed ? 'replaced' : action,change.value,
+        !closing && !replacing && !keep.control.checked) : Notebook.create(inputRow);
+      Notebook.ensureFits(saved);
+      modal.close();
+      resetComparison();
+      put(saved);
+      if (onSave) onSave(saved);
+      else openRecord(saved.id);
+      notice('このタブに記録しました。閉じる前にJSONで保存できます。');
+    } catch (error) { message('edit-problem',error.message); }
+  };
+  modal.oncancel = e => { e.preventDefault(); close(); };
+  modal.onclose = () => modal.replaceChildren();
+  modal.replaceChildren(form);
+  modal.showModal();
+  (closing ? change : content).focus({preventScroll:true});
+}
+$('create-record').onclick = ()=>openEditor();
+
+const past = $('past'), news = $('news'), target = $('target');
+let comparisonId = 0;
+function resetComparison() {
+  comparisonId++;
+  resetOutput('comparison');
+  $('review-message').replaceChildren();
+}
+
+function updateTargets(preferred = target.value) {
+  const eligible = ui.rows.filter(r=>Notebook.active(r));
+  target.replaceChildren(new Option('過去の決定を貼り付ける','manual'));
+  if (eligible.length) {
+    target.add(new Option('追跡中のすべて（' + eligible.length + '件）','all'));
+    for (const r of eligible) target.add(new Option(short([r.project,r.content].filter(Boolean).join(' ・ ')),r.id));
+  }
+  if (preferred === 'manual' || (preferred === 'all' && eligible.length) || eligible.some(r=>r.id === preferred))
+    target.value = preferred;
+  else if (eligible.length) target.value = 'all';
+  showTarget();
+}
+
+function showTarget() {
+  const manual = target.value === 'manual', all = target.value === 'all';
+  $('manual-field').hidden = !manual;
+  $('sample-contacts').hidden = !manual || !ui.sample;
+  $('selected-record').hidden = manual;
+  $('add-past').hidden = !manual;
+  const row = getRow(target.value);
+  const left = $('selected-record');
+  left.replaceChildren();
+  if (all) {
+    const eligible = ui.rows.filter(r=>Notebook.active(r));
+    left.append(el('strong','','追跡中の決定 ' + eligible.length + '件'),
+      ...eligible.slice(0,3).map(r=>hint(short(Notebook.title(r),64))));
+    if (eligible.length > 3) left.append(hint('ほか' + (eligible.length-3) + '件'));
+  } else if (row) {
+    left.append(el('strong','preserve',short(row.content,200)));
+    if (row.assumption) left.append(hint('前提　' + short(row.assumption,160)));
+    left.append(hint('連絡先 ' + row.contacts.length + '件' + (row.until ? ' ・ ' + row.until + 'まで' : '')));
+  }
+}
+
+function compareRecord(row) {
+  resetComparison();
+  updateTargets(row.id);
+  go('review');
+  news.focus();
+}
+
+function contactAdvice(row, action, edits = null) {
+  const group = el('div','advice');
+  if (action === 'unrelated') {
+    group.append(hint('別件として扱います。今回の情報による連絡の変更はありません。'));
+    return group;
+  }
+  if (!row.contacts.length) {
+    group.append(hint('連絡先が未記録です。実際に連絡した相手と下書きの宛先を追加すると、相手別の案が出ます。'));
+    return group;
+  }
+  for (const {contact:c,index,saved} of Notebook.outreach(row)) {
+    const guide = Notebook.instructions(c,action,row,saved);
+    const section = el('div','advice-item', el('div','row',el('h4','',c.to),
+      tag(Notebook.states[c.state],c.state === 'unknown' ? 'warn' : 'neutral'),
+      c.done ? tag('前回の作業完了','neutral') : null), el('strong','',guide.label),hint(guide.hint));
+    if (c.text) section.append(summary('元の連絡文',el('p','preserve',c.text)));
+    if (saved) section.append(summary('前回の下書き',el('p','preserve',saved.text || '文面は保存されていません。')));
+    if (guide.text) {
+      const proposal = input(guide.text,'',3);
+      const output = el('span','muted');
+      output.setAttribute('role','status');
+      section.append(field(c.to + 'への文案',proposal),
+        el('div','row spread',output,button('文案をコピー','outline compact',()=>copyText(proposal,output),'copy')));
+      if (edits) {
+        const save = box(c.state === 'sent' && !saved ? '別の下書きとして残す' : '元の下書きを更新する');
+        section.append(save.label);
+        edits.set(index,{save:save.control,proposal});
+      }
+    }
+    group.append(section);
+  }
+  return group;
+}
+
+function rememberPast(row, text) {
+  const seed = row || ui.sample || {content:past.value.trim(),tracked:true};
+  const existing = getRow(seed.id);
+  openEditor({row:existing,seed,onSave:saved=>{
+    if (!existing) {
+      past.value = '';
+      ui.sample = null;
+      $('sample-contacts').replaceChildren();
+    }
+    if (Notebook.active(saved)) {
+      updateTargets(saved.id);
+      go('review');
+      if (text && news.value.trim() === text) compare();
+      else news.focus();
+    } else openRecord(saved.id);
+  }});
+}
+
+function reviewCard(row, match, text, key, previous = null) {
+  const manual = !getRow(row.id);
+  const card = el('article','sheet result review-result',
+    el('div','row',tag(previous ? '確認を再開' : '見直し候補','warn'),
+      row.project ? el('strong','',row.project) : null, manual ? tag('未記録','neutral') : null),
+    el('h2','preserve',short(row.content,200)));
+  if (row.content.length > 200) card.append(summary('決定の全文を表示',el('p','preserve',row.content)));
+  if (match?.matched) {
+    card.append(el('div','pair',excerpt('決定の前提',row.assumption || row.content,[match.premise]),
+      excerpt('新しい情報',text,[match.evidence],'changed')),
+      el('div','note',el('strong','',match.reason),el('p','',match.impact)));
+  } else {
+    if (row.assumption) card.append(hint('前提　' + row.assumption));
+    card.append(hint(text || '原文は保存されていません。判断前に新着を手元でご確認ください。'));
+  }
+  if (previous) card.append(hint('前回は「確認中」で記録しています。結論が出たら判断を選び直してください。' + (previous.reason ? '理由　' + previous.reason : '')));
+  const reason = input('', '判断した理由や、次に確認すること',2);
+  const choices = el('div','row choices');
+  choices.setAttribute('role','group');
+  choices.setAttribute('aria-label','この変更をどう扱いますか');
+  const advice = el('div','');
+  const alternatives = new Map();
+  const error = el('p','feedback');
+  error.setAttribute('role','alert');
+  let selected = previous?.action || 'checking';
+  const save = button(manual ? '決定と判断をこのタブに記録' : 'この判断を記録','primary',async()=>{
+    const fresh = getRow(row.id);
+    if (!manual && row !== fresh) { error.textContent = '記録が更新されました。もう一度比較してください。'; return; }
+    if (selected === 'postponed' && !await ask('延期を決定しますか？',
+      'この決定の追跡を終了し、前の内容と判断理由を残します。新しい日付は設定されません。','延期を記録')) return;
+    try {
+      const drafts = new Map();
+      for (const [index,edit] of alternatives.get(selected).edits) {
+        if (edit.save.checked) {
+          if (!edit.proposal.value.trim()) { edit.proposal.focus(); throw new Error('残したい下書きを入力してください。'); }
+          drafts.set(index,edit.proposal.value);
+        }
+      }
+      const result = Notebook.judge(row,{action:selected,key,news:text,reason:reason.value},Notebook.today(),drafts);
+      Notebook.ensureFits(result);
+      if (manual) {
+        past.value = '';
+        ui.sample = null;
+        $('sample-contacts').replaceChildren();
+      }
+      put(result);
+      if (manual && Notebook.active(result)) updateTargets(result.id);
+      const done = el('div','row',tag(Notebook.choices[selected]),el('strong','','このタブに記録しました'),
+        button('記録を開く','link',()=>openRecord(result.id),'arrow'));
+      actions.replaceChildren(done);
+      if (reason.value.trim()) actions.append(hint('理由　' + reason.value.trim()));
+      if (drafts.size) actions.append(hint('下書き' + drafts.size + '件を記録しました。JSONに文面を含めるには、保存時に「連絡文も含める」を選んでください。'));
+      advice.querySelectorAll('.checkbox, .link, .draft-help').forEach(item=>item.remove());
+      for (const area of advice.querySelectorAll('textarea')) area.readOnly = true;
+      controls.remove();
+      alternatives.clear();
+      reveal(card);
+    } catch (e) { error.textContent = e.message; }
+  },'book');
+  function choose(action) {
+    selected = action;
+    for (const b of choices.children) b.setAttribute('aria-pressed',String(b.value === action));
+    save.disabled = action === previous?.action;
+    if (!alternatives.has(action)) {
+      const edits = new Map();
+      const node = contactAdvice(row,action,action === previous?.action ? null : edits);
+      alternatives.set(action,{node,edits});
+    }
+    const {node,edits} = alternatives.get(action);
+    advice.replaceChildren(el('div','section-bar',el('h3','','相手ごとの対応案'),
+      button('連絡先を編集','link',()=>rememberPast(row,text),'pencil')),node);
+    if (edits.size) advice.append(el('p','muted draft-help',
+      '送信はご自身で行ってください。今の選択でチェックした文案だけを、判断と一緒に下書きとして記録します。'));
+    else if (action === previous?.action && row.contacts.length) advice.append(hint('「確認中」は記録済みです。ここで編集した文案はコピー用です。'));
+  }
+  for (const [key,label] of Object.entries(Notebook.choices)) {
+    const buttonEl = button(label,'outline',()=>choose(key));
+    buttonEl.value = key;
+    choices.append(buttonEl);
+  }
+  const actions = el('div','actions',el('h3','','この変更をどう扱いますか？'),choices,
+    field('判断の理由（任意）',reason));
+  const controls = el('div','actions',
+    manual ? hint('記録すると、決定と表示中の連絡先をこのタブで追跡します。期限は記録一覧から設定できます。') : null,
+    el('div','row end',save),error);
+  card.tabIndex = -1;
+  card.append(actions,advice,controls);
+  choose(selected);
+  return card;
+}
+
+async function resumeReview(row,e,supplied = '') {
+  const text = supplied || e.news;
+  if (news.value.trim() && news.value.trim() !== text && !await ask('確認中の新着に切り替えますか？',
+    '入力中の新着を閉じて、以前の判断を開きます。','切り替える')) return;
+  resetComparison();
+  updateTargets(row.id);
+  go('review');
+  news.value = text;
+  $('comparison').append(reviewCard(row, text ? PremiseCheck.compare(row,text) : null,text,e.key,e));
+  reveal($('comparison'),true);
+}
+
+async function compare() {
+  resetComparison();
+  const epoch = comparisonId, text = news.value.trim();
+  const manual = target.value === 'manual';
+  if (manual && !past.value.trim()) { message('review-message','過去の決定を入力してください。',past); return; }
+  if (!text) { message('review-message','新しい情報を入力してください。',news); return; }
+  const rows = manual ? [ui.sample || Notebook.create({content:past.value.trim(),tracked:true})]
+    : ui.rows.filter(r=>Notebook.active(r) && (target.value === 'all' || target.value === r.id));
+  const out = $('comparison');
+  const cards = [], skipped = [];
+  let explanation = '';
+  try {
+    for (const row of rows) {
+      const match = PremiseCheck.compare(row,text);
+      explanation = match.reason;
+      if (!match.matched) continue;
+      const key = await Notebook.key(row,text);
+      if (epoch !== comparisonId) return;
+      const previous = Notebook.seen(row,key);
+      if (previous) {
+        skipped.push(el('div','row',hint('記録済み（' + Notebook.choices[previous.action] + '）　' + short(row.content)),
+          previous.action === 'checking' ? button('判断を続ける','link',()=>resumeReview(row,previous,text)) : button('記録を開く','link',()=>openRecord(row.id))));
+        continue;
+      }
+      cards.push(reviewCard(row,match,text,key));
+    }
+    if (!cards.length && !skipped.length) {
+      out.append(el('div','sheet result',el('h2','','未確認　見直し候補は見つかりませんでした'),
+        hint(!rows.length ? '追跡中の決定がありません。' : rows.length === 1 ? explanation : '対象と日程の変化を確認できませんでした。'),
+        hint('関係がないとは限りません。前提と新着の内容を直接ご確認ください。')));
+    } else {
+      if (cards.length > 1) out.append(el('h2','',cards.length + '件の決定を見直してください'));
+      out.append(...cards);
+      if (skipped.length) out.append(el('div','sheet result',el('h3','','同じ新着はすでに記録されています'),...skipped));
+    }
+    reveal(out);
+  } catch (error) { message('review-message','照合できませんでした。' + error.message); }
+}
+
+target.onchange = ()=>{ resetComparison(); showTarget(); };
+$('compare').onclick = compare;
+$('add-past').onclick = ()=>rememberPast(null,news.value.trim());
+for (const n of [past,news]) n.addEventListener('input',()=>{
+  resetComparison();
+  if (n === past && ui.sample) {
+    ui.sample = null;
+    $('sample-contacts').replaceChildren();
+    showTarget();
+    message('review-message','決定が編集されたため、架空の連絡先を外しました。');
+  }
+});
+$('review-clear').onclick = ()=>{
+  resetComparison();
+  past.value = news.value = '';
+  ui.sample = null;
+  $('sample-contacts').replaceChildren();
+  showTarget();
+  (target.value === 'manual' ? past : news).focus();
+};
+$('review-sample').onclick = async ()=>{
+  if (!await confirmExample(past.value || news.value)) return;
+  past.value = 'QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する';
+  news.value = 'QA環境の復旧は木曜夕方に延期されます';
+  ui.sample = Notebook.create({project:'架空の案件',content:past.value,tracked:true,
+    reason:'公開前に終日テストが必要',assumption:'QA環境が水曜中に復旧し、木曜に終日テストできる',evidence:'月曜の打ち合わせ',
+    contacts:[
+      {to:'営業',text:'金曜午前に公開予定。木曜のテスト結果で確定',state:'sent',done:true,answer:'none'},
+      {to:'サポート',text:'金曜午前の公開に合わせてヘルプ記事を更新してください',state:'draft',done:false,answer:'none'}
+    ]});
+  $('sample-contacts').replaceChildren(summary('架空の連絡履歴　営業は送信済み・サポートは下書き', ...ui.sample.contacts.map(contactInfo)));
+  updateTargets('manual');
+  compare();
+};
+
+// Only user-initiated downloads and file-picker reads cross the tab boundary.
+function download(text, extension) {
+  const type = extension === 'json' ? 'application/json' : 'text/markdown';
+  const href = URL.createObjectURL(new Blob([text],{type:type + ';charset=utf-8'}));
+  const link = el('a');
+  link.href = href;
+  link.download = 'Kimeru-' + Notebook.today() + '.' + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(href),60000);
+}
+
+function openFiles() {
+  const modal = $('data');
+  const inner = el('div','modal-body');
+  const picker = el('input');
+  picker.type = 'file';
+  picker.accept = '.json,application/json';
+  picker.id = 'file-input';
+  const problem = el('div','');
+  problem.id = 'file-problem';
+  problem.setAttribute('role','alert');
+  const readStatus = el('div','');
+  readStatus.setAttribute('role','status');
+  function close() { modal.close(); }
+  inner.append(el('p','note','このタブだけで作業できます。書き出したファイルはブラウザのダウンロード先に平文で残ります。削除するには保存先とごみ箱を確認してください。'),
+    el('h3','','前回の続きから始める'),field('KimeruのJSONを読み込む（8 MBまで）',picker),readStatus,
+    hint('この画面で書き出したJSONが対象です。CLIの業務記録は読み込みません。'));
+  picker.onchange = async ()=>{
+    const file = picker.files[0];
+    if (!file) return;
+    picker.disabled = true;
+    erase.disabled = true;
+    const previous = Array.from(modal.querySelectorAll('.call button:not(:disabled)'));
+    for (const b of previous) b.disabled = true;
+    try {
+      if (file.size > Notebook.maxBytes) throw new Error('8 MB以下のファイルを選んでください。');
+      const records = Notebook.read(await file.text());
+      if (!modal.open || !picker.isConnected) return;
+      const overlap = records.filter(r=>getRow(r.id));
+      if (overlap.length && !await ask('同じ記録が' + overlap.length + '件あります',
+        '同じ記録はこのタブの変更も含めて、ファイルの内容に置き換わります。ほかの記録は残ります。','置き換えて読み込む',true)) return;
+      if (!modal.open || !picker.isConnected) return;
+      const ids = new Set(records.map(r=>r.id));
+      ui.rows = [...records,...ui.rows.filter(r=>!ids.has(r.id))];
+      for (const id of ids) ui.dirty.delete(id);
+      resetComparison();
+      refresh();
+      if (!past.value.trim() && !news.value.trim()) updateTargets('all');
+      close();
+      ui.filter = 0;
+      go('records');
+      notice(records.length + '件の記録を読み込みました。');
+    } catch (e) { readStatus.replaceChildren(el('p','feedback',e.message)); }
+    finally {
+      picker.disabled = erase.disabled = false;
+      picker.value = '';
+      for (const b of previous) b.disabled = false;
+    }
+  };
+  inner.append(el('h3','','次回に残す記録を選ぶ'));
+  if (!ui.rows.length) inner.append(hint('書き出せる記録はありません。「決定・約束を記録」から必要な内容を追加してください。'));
+  else {
+    const list = el('div','selections');
+    const controls = ui.rows.map(r=>{
+      const item = box((r.project ? short(r.project,32) + '　' : '') + short(Notebook.title(r),90));
+      const names = [...new Set([...r.contacts,...r.promises].map(item=>item.to).filter(Boolean))];
+      const meta = [timeOf(r.created),Notebook.status(r),names.length ? '宛先　' + short(names.join('、'),70) : ''];
+      item.label.lastChild.append(el('br'),el('span','muted',meta.filter(Boolean).join(' ・ ')));
+      item.control.value = r.id;
+      list.append(item.label);
+      return item.control;
+    });
+    const all = box('すべて選択');
+    const full = box('受け取った原文・新着・相手別の連絡文も含める');
+    const count = el('span','muted');
+    const preview = el('pre','preview');
+    const previewPanel = summary('書き出す内容を確認',preview);
+    function selected() { return controls.filter(c=>c.checked).map(c=>c.value); }
+    function makeText() { return Notebook.dump(ui.rows,selected(),full.control.checked); }
+    function refreshSelection() {
+      const n = selected().length;
+      all.control.checked = n === controls.length;
+      all.control.indeterminate = n > 0 && n < controls.length;
+      count.textContent = n + ' / ' + controls.length + '件を選択';
+      json.disabled = md.disabled = !n || picker.disabled;
+      problem.replaceChildren();
+      if (previewPanel.open) {
+        try { preview.textContent = n ? makeText() : '書き出したい記録を選択してください。'; }
+        catch (e) { preview.textContent = e.message; }
+      } else preview.replaceChildren();
+    }
+    function save(extension) {
+      try {
+        const text = makeText();
+        download(extension === 'json' ? text : Notebook.markdown(Notebook.read(text)),extension);
+        problem.replaceChildren(el('p','muted','ダウンロード先を確認してください。' +
+          (extension === 'md' ? '再開するにはJSONも保存してください。' : '次回はこのJSONを読み込めます。')));
+        if (extension === 'json' && selected().some(id=>ui.dirty.has(id))) {
+          const ids = selected();
+          const confirm = button('JSONの保存を確認しました','outline compact',()=>{
+            for (const id of ids) ui.dirty.delete(id);
+            refresh();
+            problem.replaceChildren(hint('選んだ記録の未保存表示を解除しました。'));
+          },'check');
+          problem.append(confirm);
+          confirm.focus();
+        }
+      } catch (e) { message('file-problem',e.message); }
+    }
+    const json = button('JSONを保存','primary',()=>save('json'),'down');
+    const md = button('Markdownを書き出す','outline',()=>save('md'),'down');
+    all.control.onchange = ()=>{ for (const c of controls) c.checked = all.control.checked; refreshSelection(); };
+    list.onchange = full.control.onchange = previewPanel.ontoggle = refreshSelection;
+    inner.append(el('div','row spread',all.label,count),list,full.label,
+      hint('選択した決定・理由・前提・根拠メモ、宛先、送信状況、約束、変更履歴と照合用の識別値が入ります。これらの欄に転記した文章も残ります。下書きの本文は「連絡文も含める」を選んだ場合に限り残ります。'),
+      previewPanel,el('div','row call',json,md),problem);
+    refreshSelection();
+  }
+  const erase = button('このタブの入力・記録を全消去','link remove', async()=>{
+    if (!await ask('このタブの内容を消去しますか？','入力中の文章とすべての記録が消えます。すでに書き出したファイルは残ります。','全消去する',true)) return;
+    ui.rows = [];
+    ui.dirty.clear();
+    ui.sample = null;
+    ui.filter = 0;
+    past.value = news.value = source.value = draft.value = '';
+    $('sample-contacts').replaceChildren();
+    $('record-list').replaceChildren();
+    resetReply();
+    resetComparison();
+    refresh();
+    close();
+    go('reply');
+    notice('このタブの入力と記録を消去しました。');
+  });
+  modal.replaceChildren(modalHeader('保存・読込','data-title',close),inner,el('div','modal-bottom row spread',erase,button('閉じる','outline compact',close)));
+  modal.onclose = ()=>modal.replaceChildren();
+  modal.showModal();
+}
+$('files').onclick = $('open-data').onclick = openFiles;
+
+const source = $('source');
+const draft = $('draft');
+function resetReply(clearUndo = true) {
+  if (clearUndo) ui.undo = null;
+  $('undo').hidden = ui.undo == null;
+  $('copy').disabled = !draft.value.trim();
+  $('remember').hidden = false;
+  $('input-message').replaceChildren();
+  resetOutput('result');
+}
+
+function suggestionRow(suggestion) {
+  const apply = button(suggestion.commitment ? '引き受けて使う' : 'この案を使う','outline compact', async () => {
+    if (suggestion.commitment && !await ask('連絡を引き受けますか？',
+      '確認後にご自身から連絡するという新しい約束が加わります。\n\n' + suggestion.text,'引き受けて返信案に反映')) return;
+    ui.undo = draft.value;
+    draft.value = suggestion.text;
+    resetReply(false);
+    draft.focus();
+    message('input-message',suggestion.commitment
+      ? '連絡を引き受ける案に変更しました。必要なら「決定・約束を記録」から追跡できます。'
+      : '返信案に反映しました。内容を編集して、もう一度確認できます。');
+  });
+  return el('div','suggestion',el('div','',
+    el('strong','',suggestion.label),suggestion.commitment ? tag('新しい約束あり','warn') : null,
+    el('p','preserve',suggestion.text)),apply);
+}
+
+function checkReply() {
+  const a = source.value.trim(), b = draft.value.trim();
+  resetReply(false);
+  if (!a || !b) {
+    message('input-message','未確認です。' + (!a ? '受け取った文章' : '返信案') + 'を入力してください。', !a ? source : draft);
+    return;
+  }
+  const {findings,unknown,suggestions,truncated} = ReplyCheck.check(a,b);
+  $('remember').hidden = true;
+  const output = $('result');
+  const header = findings.length ? '送信前に確認したい点が' + findings.length + '件あります'
+    : unknown ? '未確認の内容があります' : '明確な約束の追加は見つかりませんでした';
+  const section = el('div','sheet result',el('h2','',header));
+  if (findings.length) {
+    const sources = findings.map(f=>f.source), replies = findings.map(f=>f.reply);
+    section.append(el('div','pair',
+      excerpt('受け取った文章',a,sources),
+      excerpt('返信案',b,replies,'changed')));
+    const list = el('ol','findings');
+    for (const f of findings) {
+      list.append(el('li','',el('div','',el('strong','', f.title),
+        el('div','delta',el('span','',f.source || '原文に根拠なし'),icon('arrow'),el('b','',f.reply || '返信案では省略')),
+        hint(f.detail))));
+    }
+    section.append(list);
+  }
+  if (truncated) section.append(el('p','note','未確認　指摘は先頭の' + findings.length + '件までです。文章を分けてご確認ください。'));
+  else if (unknown) section.append(el('p','note','未確認　文脈や対象を特定できない箇所があります。原文や担当者にご確認ください。'));
+  if (!findings.length) section.append(hint('ルールで拾えない表現もあります。送信前に日時・条件・宛先をもう一度ご確認ください。'));
+  if (suggestions.length) {
+    section.append(el('h3','', '返信案を修正する'),...suggestions.map(suggestionRow));
+  }
+  section.append(el('div','row end',
+    button('自分で修正する','link',()=>{draft.focus(); draft.setSelectionRange(0,0);},'pencil'),
+    button('決定・約束を記録','outline compact',rememberReply,'book')));
+  output.append(section);
+  reveal(output);
+}
+
+function rememberReply() {
+  openEditor({reply:draft.value.trim(),source:source.value.trim()});
+}
+$('sample').onclick = async () => {
+  if (!await confirmExample(source.value || draft.value)) return;
+  source.value = 'QA環境は15時に復旧する見込みです。';
+  draft.value = '承知しました。15時にリリースします。';
+  resetReply();
+  checkReply();
+};
+$('clear').onclick = () => {
+  source.value = draft.value = '';
+  resetReply();
+  source.focus();
+};
+$('undo').onclick = () => {
+  if (ui.undo == null) return;
+  draft.value = ui.undo;
+  resetReply();
+  draft.focus();
+};
+$('check').onclick = checkReply;
+$('copy').onclick = () => copyText(draft,$('input-message'));
+$('remember').onclick = rememberReply;
+for (const node of [source,draft]) {
+  node.addEventListener('input',()=>resetReply());
+  node.addEventListener('keydown', e=>{
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); checkReply(); }
+  });
+}
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => {
+  if (b.dataset.page === 'records') ui.filter = 0;
+  go(b.dataset.page);
+};
+
+document.addEventListener('paste', event => {
+  const field = event.target;
+  if (!event.clipboardData || !['TEXTAREA','INPUT'].includes(field.tagName) || !(field.maxLength > 0)) return;
+  const pasted = event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n');
+  if (field.value.length - (field.selectionEnd - field.selectionStart) + pasted.length > field.maxLength) {
+    event.preventDefault();
+    const problem = '文字数の上限を超えています。文章を分けて貼り付けてください。';
+    if (field.closest('dialog')) message('edit-problem',problem);
+    else notice(problem);
+  }
+});
+document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden && ui.day !== Notebook.today()) {
+    ui.day = Notebook.today();
+    resetComparison();
+    refresh();
+  }
+});
+window.addEventListener('beforeunload', e=>{
+  if (ui.dirty.size) { e.preventDefault(); e.returnValue = ''; }
+});
+// Avoid restoring text from browser form history, including the back/forward cache.
+window.addEventListener('pageshow', e => {
+  if (e.persisted) window.location.reload();
+});
+for (const node of document.querySelectorAll('textarea')) node.value = '';
+ui.day = Notebook.today();
+resetReply();
+refresh();
+go('reply',false);
+})();
+</script>
+</body>
+</html>

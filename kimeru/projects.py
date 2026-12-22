@@ -3,10 +3,10 @@ import hashlib
 import json
 import re
 import unicodedata
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
-from . import fsutil, link, overview, risks, stats
+from . import fsutil, link, overview, premise_check, risks, stats
 
 
 def clean(value, limit=120):
@@ -69,7 +69,25 @@ def _read_notes(out):
     raise ValueError("project-notes.json を確認してください。読み取れない記録は上書きしません。")
 
 
-_FIELDS = {"decision": "決定", "reason": "理由", "assumption": "前提", "constraint": "制約", "watch": "注目語"}
+_FIELDS = {"decision": "決定", "reason": "理由", "assumption": "前提", "constraint": "制約", "watch": "注目語",
+           "review_until": "見直し期限"}
+
+
+def _review_date(value):
+    if value == "off":
+        return None
+    try:
+        day = date.fromisoformat(value)
+        if day.isoformat() == value:
+            return day
+    except (TypeError, ValueError):
+        pass
+    raise ValueError("--review-until は日付（YYYY-MM-DD）または off で指定してください。")
+
+
+def _explicitly_tracking(note, today):
+    until = _review_date(note.get("review_until", "off"))
+    return until is not None and today <= until
 
 
 def save(out, name, number, *, clear=False, now=None, **fields):
@@ -103,13 +121,24 @@ def save(out, name, number, *, clear=False, now=None, **fields):
                 raise ValueError("案件に記録されたプロジェクトと異なります。")
             if prev and prev["binding"] != _binding(it):
                 raise ValueError("案件の版が変わりました。以前のメモを --clear してから記録してください。")
+            local = overview._now(now)
             entry = {**(prev or {}), **given, "project": name, "binding": _binding(it),
-                     "at": overview._now(now).isoformat(timespec="seconds")}
+                     "at": local.isoformat(timespec="seconds")}
             if entry.get("watch") and (not entry.get("assumption") or len(entry["watch"]) < 2
                                        or normal(entry["watch"]) not in normal(entry["assumption"])):
                 raise ValueError("--watch は前提に含まれる 2 文字以上の語を指定してください。")
             if "assumption" in given or "watch" in given:
                 entry["since"] = entry["at"]
+            if "review_until" in given:
+                until = _review_date(given["review_until"])
+                if not entry.get("assumption"):
+                    raise ValueError("見直し期限を指定するには --assumption で前提を記録してください。")
+                if until and until < local.date():
+                    raise ValueError("見直し期限には本日以降の日付を指定してください。")
+                # Starting or resuming is forward-only. Extending a current
+                # window must not silently dismiss existing review candidates.
+                if until and not _explicitly_tracking(prev or {}, local.date()):
+                    entry["since"] = entry["at"]
             notes[n] = entry
         fsutil.write_atomic(out / "project-notes.json", json.dumps(notes, ensure_ascii=False, indent=2) + "\n")
     return f"{name} #{n} のメモを{'解除' if clear else '保存'}しました。承認と送信の状態は変わりません。"
@@ -151,35 +180,6 @@ def membership(items, notes):
     return {n: notes.get(n, {}).get("project") or project_of(it) for n, it in items.items()}
 
 
-_CHANGE = re.compile(r"延期|繰り下げ|前倒し|中止|遅延|変更|見送り|間に合わ|できな|できません|未定|見込みなし|"
-                     r"\b(?:postponed|cancelled|delayed|rescheduled|blocked)\b", re.I)
-_NO_CHANGE = re.compile(r"(?:延期|変更|遅延|中止)(?:は|が|の予定は)?(?:なし|無し|ない|ありません|不要|しない|せず|ありませんでした)"
-                        r"|予定通り|予定どおり|変更しません|変更なし|変更不要|no (?:change|delay)", re.I)
-_WHEN = re.compile(r"(?:(?:今|来|再来)週(?:の)?)?[月火水木金土日]曜(?:日)?|(?:今|来|再来)週|"
-                   r"(?:\d{4}[-/年])?\d{1,2}[/月-]\d{1,2}日?|\d{1,2}時(?:\d{1,2}分)?|今日|明日|明後日")
-_TOPICS = re.compile(r"復旧|リリース|納品|検収|承認|移行|完了|再開|出荷|提供|開始|終了|納期|返答|入荷")
-
-
-def _trigger(note, value):
-    """Show evidence for review only. Never revoke approval or change an action."""
-    premise = normal(note["assumption"])
-    text = normal(value)
-    if _NO_CHANGE.search(text) or "?" in text or text.endswith(("ですか", "ますか")):
-        return False
-    watch = normal(note.get("watch"))
-    if watch:
-        if watch not in text:
-            return False
-    elif not set(_TOPICS.findall(premise)).intersection(_TOPICS.findall(text)):
-        return False
-    environments = re.compile(r"[a-z0-9]+環境|本番環境|検証環境|開発環境")
-    old_env, new_env = set(environments.findall(premise)), set(environments.findall(text))
-    if old_env and new_env and old_env.isdisjoint(new_env):
-        return False
-    old, new = set(_WHEN.findall(premise)), set(_WHEN.findall(text))
-    return bool(_CHANGE.search(text) or (old and new and old.isdisjoint(new) and re.search(r"予定|見込|決定|になります", text)))
-
-
 def _matches(items, notes, rows, now):
     """Match only newer observations in the same project. A result is keyed by the approved case."""
     if not notes:
@@ -195,13 +195,18 @@ def _matches(items, notes, rows, now):
             arrived = stats._parse((row.get("measurement") or {}).get("arrived_at"))
             by_project.setdefault(normal(project), []).append((at, arrived, row, source))
     found = {}
+    today = now.astimezone().date()
     for n, note in notes.items():
         item = items[n]
-        if not note.get("assumption") or (item.get("work") or {}).get("state") == "done":
+        # Existing notes and inferred excerpts still stop with the work.
+        active = (_explicitly_tracking(note, today) if "review_until" in note
+                  else (item.get("work") or {}).get("state") != "done")
+        if not note.get("assumption") or not active:
             continue
         since = stats._parse(note.get("since") or note["at"])
         if not since:
             continue
+        decision = dict(note, content=note.get("decision"))
         for at, arrived, row, source in by_project.get(normal(note["project"]), ()):
             if at <= since or (arrived and (arrived <= since or arrived > now)):
                 continue
@@ -211,10 +216,13 @@ def _matches(items, notes, rows, now):
                 continue
             ev = _event(row)
             for field in link.TEXT_FIELDS:
-                text = risks.TAG.sub("", str(ev.get(field) or ""))
-                hit = next((s for s in re.split(r"[。\n！]", text) if _trigger(note, s.strip())), None)
-                if hit:
-                    found[n] = {"at": at, "source": source, "evidence": clean(hit)}
+                if not ev.get(field):
+                    continue
+                text = risks.TAG.sub("", str(ev[field]))
+                hit = premise_check.compare(decision, text)
+                if hit["matched"]:
+                    found[n] = {"at": at, "source": source, "evidence": clean(hit["evidence"]),
+                                "impact": hit["impact"]}
                     break
     return found
 
@@ -253,7 +261,7 @@ def change_lines(items, notes, rows, now):
         lines.extend([f"#{n} {note['project']}　{note.get('decision') or title(items[n])}",
                       f"  {source}　{note['assumption']}",
                       f"  新しい情報　{hit['source']} {hit['at'].astimezone():%Y-%m-%d %H:%M}　{hit['evidence']}",
-                      "  元の記録と照合し、判断や日程を見直す必要があるか確認してください。"])
+                      f"  {hit['impact']}"])
     return lines
 
 
@@ -274,7 +282,10 @@ def _decisions(items, notes):
             result.append(f"  依頼文からの前提候補　{note['assumption']}")
         elif note:
             result.append(f"  本人メモ {stats._parse(note['at']).astimezone():%Y-%m-%d %H:%M}")
-            result.extend(f"  {label}　{note[k]}" for k, label in _FIELDS.items() if k not in ("decision", "watch") and note.get(k))
+            for k, label in _FIELDS.items():
+                if k not in ("decision", "watch") and note.get(k):
+                    value = "照合を停止" if k == "review_until" and note[k] == "off" else note[k]
+                    result.append(f"  {label}　{value}")
     return result
 
 
@@ -331,7 +342,9 @@ def add_arguments(sub):
     notes.add_argument("name", help="プロジェクト名")
     notes.add_argument("--case", type=int, help="本人メモを残す承認済みの案件番号")
     for key, label in _FIELDS.items():
-        notes.add_argument("--" + key, help=label + "を記録")
+        help_text = ("作業完了後も指定日（YYYY-MM-DD）まで前提を照合。off で停止"
+                     if key == "review_until" else label + "を記録")
+        notes.add_argument("--" + key.replace("_", "-"), help=help_text)
     notes.add_argument("--clear", action="store_true", help="指定の案件の本人メモを解除")
     sub.add_parser("changes", help="判断の前提と新しい情報を照合して変更候補を表示")
     meeting = sub.add_parser("meeting", help="プロジェクトの会議準備メモを表示")

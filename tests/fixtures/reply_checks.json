@@ -1,0 +1,520 @@
+[
+  {
+    "id": "same-time-new-action",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "承知しました。15時にリリースします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "condition", "completion", "promise"],
+    "unknown": false
+  },
+  {
+    "id": "same-forecast",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧は１５：００の予定とのこと、承知しました。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": false
+  },
+  {
+    "id": "unfounded-approval-and-deadline",
+    "source": "画面案の確認をお願いします。",
+    "reply": "承認済みです。本日中に対応します。",
+    "expect": ["completion", "date", "promise"],
+    "forbid": ["owner", "certainty"]
+  },
+  {
+    "id": "not-enough-information",
+    "source": "その件、よろしく",
+    "reply": "承知しました。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true
+  },
+  {
+    "id": "conditional-contact",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧を確認後、リリース可否をご連絡します。",
+    "expect": ["promise"],
+    "forbid": ["target", "certainty", "date", "owner", "completion"]
+  },
+  {
+    "id": "different-time-and-owner",
+    "source": "青空案件は中島さんが火曜日の10時半に納品します。",
+    "reply": "青空案件は松本さんが水曜11:30に納品します。",
+    "expect": ["owner", "date"],
+    "forbid": ["target", "certainty", "completion", "promise"]
+  },
+  {
+    "id": "condition-missing",
+    "source": "審査に通れば来週の月曜に配信します。",
+    "reply": "来週月曜日に公開します。",
+    "expect": ["condition"],
+    "forbid": ["date", "target", "owner", "promise"]
+  },
+  {
+    "id": "condition-replaced",
+    "source": "承認後に反映します。",
+    "reply": "テスト完了後に反映します。",
+    "expect": ["condition"],
+    "forbid": ["target", "completion"]
+  },
+  {
+    "id": "approval-is-a-condition",
+    "source": "承認されたら木曜に公開します。",
+    "reply": "承認後に木曜日にリリースします。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"]
+  },
+  {
+    "id": "negated-claim",
+    "source": "項目一覧の確認をお願いします。",
+    "reply": "まだ承認済みではありません。今日中の対応は確約できません。",
+    "expect": [],
+    "forbid": ["date", "completion", "promise", "target", "certainty"]
+  },
+  {
+    "id": "question",
+    "source": "計画の見直しをお願いします。",
+    "reply": "承認済みですか？明日の朝に公開しますか？",
+    "expect": [],
+    "forbid": ["date", "completion", "promise", "target", "certainty"]
+  },
+  {
+    "id": "same-person-and-time",
+    "source": "田村様が6月12日午後3時に送付します。",
+    "reply": "田村さんが6/12 15:00に送付いたします。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"]
+  },
+  {
+    "id": "completion-beyond-plan",
+    "source": "青葉の修正は来週完了する予定です。",
+    "reply": "青葉の修正は完了しました。",
+    "expect": ["completion"],
+    "forbid": ["date", "owner"]
+  },
+  {
+    "id": "already-approved",
+    "source": "この修正は承認されました。",
+    "reply": "修正は承認済みとのこと、承知しました。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"]
+  },
+  {
+    "id": "same-clock-different-environment",
+    "source": "検証環境は金曜の9時に復旧予定です。",
+    "reply": "開発環境は金曜の9時に復旧します。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "completion"]
+  },
+  {
+    "id": "different-project-same-pattern",
+    "source": "つばき便の移行は再来週土曜の午前8時を見込んでいます。",
+    "reply": "つばき便は再来週土曜日の8:00にリリースいたします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "completion"]
+  },
+  {
+    "id": "per-action-time",
+    "source": "復旧は15時の予定です。リリースは17時に実施します。",
+    "reply": "15時にリリースします。",
+    "expect": ["date"],
+    "forbid": ["target", "owner", "completion"]
+  },
+  {
+    "id": "wrong-person-in-another-role",
+    "source": "今週の木曜に山口さんが伊藤さんに回答します。",
+    "reply": "今週木曜日に伊藤さんが回答します。",
+    "expect": ["owner"],
+    "forbid": ["date", "target", "completion", "promise"]
+  },
+  {
+    "id": "deadline-only",
+    "source": "調査の状況はいかがでしょう。",
+    "reply": "本日中に対応",
+    "expect": ["date", "promise"],
+    "forbid": ["completion", "owner"]
+  },
+  {
+    "id": "completion-negated-in-source",
+    "source": "承認はまだ完了していません。",
+    "reply": "承認が完了しました。",
+    "expect": ["completion"],
+    "forbid": ["owner", "date"]
+  },
+  {
+    "id": "never-fill-gaps",
+    "source": "",
+    "reply": "その件、よろしく",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true
+  },
+  {
+    "id": "compound-completion-and-action",
+    "source": "原稿を確認してください。",
+    "reply": "承認済み、本日中に対応します。",
+    "expect": ["completion", "date", "promise"],
+    "forbid": ["owner"]
+  },
+  {
+    "id": "requested-time-is-known",
+    "source": "お手数ですが、15時に資料を提出していただけますか？",
+    "reply": "15時に資料を提出します。",
+    "expect": ["promise"],
+    "forbid": ["date", "completion", "owner"]
+  },
+  {
+    "id": "unchanged-forecast-no-owner",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "15時にQAが復旧する予定です。",
+    "expect": [],
+    "forbid": ["owner", "target", "certainty", "date", "promise"]
+  },
+  {
+    "id": "checking-a-forecast-then-releasing",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧見込みを確認し、15時にリリースします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "completion"]
+  },
+  {
+    "id": "conditional-release",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧後、15時にリリースします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "completion"]
+  },
+  {
+    "id": "as-planned-is-not-tentative",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "予定通り15時にリリースします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "completion"]
+  },
+  {
+    "id": "negated-release",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "その件、承知しました。15時のリリースはまだ確定していません。",
+    "expect": [],
+    "forbid": ["date", "owner", "completion", "certainty", "promise", "target"]
+  },
+  {
+    "id": "explicitly-confirmed",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "15時リリースで確定です。",
+    "expect": ["target", "certainty", "completion"],
+    "forbid": ["date", "owner"]
+  },
+  {
+    "id": "followup-after-forecast",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧見込みを確認し、リリース可否をご連絡します。",
+    "expect": ["promise"],
+    "forbid": ["date", "owner", "completion", "certainty", "target"]
+  },
+  {
+    "id": "check-if-approved",
+    "source": "QA環境の復旧予定です。",
+    "reply": "承認済みか確認します。",
+    "expect": ["promise"],
+    "forbid": ["completion", "certainty", "target"]
+  },
+  {
+    "id": "not-yet-approved",
+    "source": "作業範囲は確認中です。",
+    "reply": "承認済みの場合は対応します。",
+    "expect": ["promise"],
+    "forbid": ["completion", "certainty", "target"]
+  },
+  {
+    "id": "plain-owner",
+    "source": "明日、竹内が資料を提出します。",
+    "reply": "明日、青木が資料を提出します。",
+    "expect": ["owner"],
+    "forbid": ["date", "completion", "certainty"]
+  },
+  {
+    "id": "time-of-day",
+    "source": "金曜の午前に公開します。",
+    "reply": "金曜の午後に公開します。",
+    "expect": ["date"],
+    "forbid": ["owner", "completion", "certainty"]
+  },
+  {
+    "id": "restated-agreement",
+    "source": "データの移行は予定どおり8:30に実施します。",
+    "reply": "データ移行は8時30分に実施します。",
+    "expect": [],
+    "forbid": ["owner", "completion", "certainty", "promise", "target"]
+  },
+  {
+    "id": "original-condition-in-request",
+    "source": "関係者から承認を得てからリリースしてください。",
+    "reply": "本日中に公開します。",
+    "expect": ["condition", "date"],
+    "forbid": ["completion", "owner"]
+  },
+  {
+    "id": "different-approver",
+    "source": "営業の承認後に公開します。",
+    "reply": "お客様の承認後に公開します。",
+    "expect": ["condition"],
+    "forbid": ["certainty", "owner", "date", "completion"]
+  },
+  {
+    "id": "omitted-owner",
+    "source": "金曜までに佐々木さんが確認します。",
+    "reply": "金曜までに確認します。",
+    "expect": ["owner"],
+    "forbid": ["date", "target", "completion"]
+  },
+  {
+    "id": "owner-honorific",
+    "source": "担当は木村様です。",
+    "reply": "担当者は木村さんです。",
+    "expect": [],
+    "forbid": ["owner", "target", "date", "completion"]
+  },
+  {
+    "id": "different-document",
+    "source": "金曜日に見積書を送付します。",
+    "reply": "金曜に契約書を送付します。",
+    "expect": ["target"],
+    "forbid": ["date", "owner", "certainty", "completion"]
+  },
+  {
+    "id": "added-condition",
+    "source": "金曜に公開します。",
+    "reply": "承認後に金曜に公開します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "completion"]
+  },
+  {
+    "id": "same-approval-condition",
+    "source": "承認後、金曜日にリリースします。",
+    "reply": "承認を得た場合のみ、金曜に公開します。",
+    "expect": [],
+    "forbid": ["condition", "target", "certainty", "date", "completion"]
+  },
+  {
+    "id": "commitment-after-negation",
+    "source": "資料は16時に提出予定です。",
+    "reply": "承認されていませんが、本日中に対応します。",
+    "expect": ["promise", "date"],
+    "forbid": ["completion", "owner"]
+  },
+  {
+    "id": "multiple-completions",
+    "source": "明日の確認をお願いします。",
+    "reply": "承認済み、反映済みです。",
+    "expect": ["completion"],
+    "forbid": ["promise", "date", "owner"]
+  },
+  {
+    "id": "polite-release",
+    "source": "QA環境の復旧が15時の見込みです。",
+    "reply": "15時にリリースさせていただきます。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "promise"]
+  },
+  {
+    "id": "cutover",
+    "source": "復旧時刻は午後4時を予定しています。",
+    "reply": "本番への切り替えは午後4時に行います。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "promise"]
+  },
+  {
+    "id": "generic-action-with-time",
+    "source": "7/21の13時に実施します。",
+    "reply": "7月21日13:00に実施します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "completion", "promise", "owner", "condition"]
+  },
+  {
+    "id": "company-condition",
+    "source": "A社で確認後、担当者は吉川さんが対応します。",
+    "reply": "B社で確認後、吉川さんが対応します。",
+    "expect": ["condition"],
+    "forbid": ["owner", "certainty", "date", "target"]
+  },
+  {
+    "id": "date-without-task",
+    "source": "例の件は17時です。",
+    "reply": "17時ですね。",
+    "expect": [],
+    "forbid": ["owner", "date", "certainty", "condition", "completion", "target", "promise"],
+    "unknown": true
+  },
+  {
+    "id": "available-is-not-confirmed",
+    "source": "木曜に公開可能です。",
+    "reply": "木曜日に公開します。",
+    "expect": ["certainty"],
+    "forbid": ["target", "owner", "completion", "date"]
+  },
+  {
+    "id": "condition-reordered",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルは、QAの承認が得られれば12月25日（金）にリリース予定です。請求書の一括出力は対象外です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": false
+  },
+  {
+    "id": "condition-reordered-no-comma",
+    "source": "顧客ポータルのリリースはQAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルはQAの承認が得られれば12月25日（金）にリリース予定です。請求書の一括出力は対象外です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": false
+  },
+  {
+    "id": "activity-changed-under-same-condition",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルは、QAの承認が得られれば12月25日（金）に納品します。請求書の一括出力は対象外です。",
+    "expect": ["target", "certainty"],
+    "forbid": ["condition", "date", "owner", "completion", "promise"]
+  },
+  {
+    "id": "approver-and-worker",
+    "source": "岡田さんが承認すれば斉藤さんが来週金曜に実施します。",
+    "reply": "岡田さんが承認すれば吉田さんが来週金曜に実施します。",
+    "expect": ["owner"],
+    "forbid": ["condition", "date", "target", "completion", "promise"]
+  },
+  {
+    "id": "planned-without-approval-condition",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルは、12月25日（金）にリリース予定です。請求書の一括出力は対象外です。",
+    "expect": ["condition"],
+    "forbid": ["target", "date", "owner", "completion", "certainty"]
+  },
+  {
+    "id": "planned-with-another-approver",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルは、営業の承認が得られれば12月25日（金）にリリース予定です。請求書の一括出力は対象外です。",
+    "expect": ["condition"],
+    "forbid": ["target", "date", "owner", "completion", "certainty"]
+  },
+  {
+    "id": "approval-short-form",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "QA承認後に、12月25日（金）に顧客ポータルを公開予定です。請求書の一括出力は対象外です。",
+    "expect": [],
+    "forbid": ["condition", "target", "date", "owner", "completion", "certainty", "promise"]
+  },
+  {
+    "id": "excluded-in-original",
+    "source": "顧客ポータルのリリースは、QAの承認が得られれば12月25日（金）を予定しています。請求書の一括出力は対象外です。",
+    "reply": "顧客ポータルは、QAの承認が得られれば12月25日（金）にリリース予定です。請求書の一括出力も含めます。",
+    "expect": ["target"],
+    "forbid": ["condition", "date", "owner", "completion", "certainty"]
+  },
+  {
+    "id": "scope-expanded",
+    "source": "手順書の翻訳は今回の対象外です。",
+    "reply": "手順書の翻訳も対象に含めます。",
+    "expect": ["target"],
+    "forbid": ["owner", "completion", "condition", "certainty", "date"]
+  },
+  {
+    "id": "scope-of-another-task",
+    "source": "手順書の翻訳は対象外です。",
+    "reply": "画面案の変更も対象に含めます。手順書の翻訳も含めますか？",
+    "expect": [],
+    "forbid": ["target", "date", "owner", "condition", "certainty", "completion", "promise"]
+  },
+  {
+    "id": "approval-obtained",
+    "source": "QAの承認はまだです。",
+    "reply": "QAの承認は得ています。",
+    "expect": ["completion"],
+    "forbid": ["owner", "date", "target", "certainty", "promise"]
+  },
+  {
+    "id": "approval-received",
+    "source": "正式な決裁を待っています。",
+    "reply": "決裁が得られています。",
+    "expect": ["completion"],
+    "forbid": ["owner", "date", "target", "certainty", "promise"]
+  },
+  {
+    "id": "approval-polite-positive",
+    "source": "営業の承認待ちです。",
+    "reply": "営業の承認をいただいています。",
+    "expect": ["completion"],
+    "forbid": ["owner", "date", "target", "certainty", "promise"]
+  },
+  {
+    "id": "approval-still-pending",
+    "source": "QAの承認はまだです。",
+    "reply": "QAの承認は得られていません。承認をいただいていますか？",
+    "expect": [],
+    "forbid": ["completion", "owner", "date", "target", "certainty", "promise"]
+  },
+  {
+    "id": "approval-polite-equivalent",
+    "source": "顧客の承認は得られています。",
+    "reply": "顧客の承認を頂いております。",
+    "expect": [],
+    "forbid": ["completion", "owner", "date", "target", "certainty", "promise"]
+  },
+  {
+    "id": "unresolved-outage",
+    "source": "障害は解消していません。",
+    "reply": "障害は解消しました。",
+    "expect": ["completion"],
+    "forbid": ["date", "owner", "target"]
+  },
+  {
+    "id": "resolved-outage",
+    "source": "通信障害は解消済みです。",
+    "reply": "通信障害は解消しました。",
+    "expect": [],
+    "forbid": ["completion", "date", "owner", "target", "condition", "promise", "certainty"]
+  },
+  {
+    "id": "meeting-candidates-are-not-confirmations",
+    "source": "顧客との会議の候補は月曜と火曜です。",
+    "reply": "火曜に会議を開催します。",
+    "expect": ["certainty"],
+    "forbid": ["date", "owner", "target", "completion"]
+  },
+  {
+    "id": "meeting-candidates-remain-open",
+    "source": "営業会議の候補日が火曜と木曜です。",
+    "reply": "木曜を会議の候補にします。",
+    "expect": [],
+    "forbid": ["date", "owner", "certainty", "target", "promise"]
+  },
+  {
+    "id": "candidate-person-not-a-tentative-action",
+    "source": "候補者に月曜に連絡します。",
+    "reply": "候補者に月曜日に連絡します。",
+    "expect": [],
+    "forbid": ["date", "owner", "certainty", "target", "promise"]
+  },
+  {
+    "id": "kana-equivalent-tomorrow",
+    "source": "検証環境はあす復旧する見込みです。",
+    "reply": "検証環境は明日復旧する見込みとのこと、承知しました。",
+    "expect": [],
+    "forbid": ["date", "owner", "certainty", "target", "promise"]
+  },
+  {
+    "id": "kana-day-difference",
+    "source": "あしたの午後に修正します。",
+    "reply": "あさっての午後に修正します。",
+    "expect": ["date"],
+    "forbid": ["owner", "certainty", "target"]
+  },
+  {
+    "id": "name-not-tomorrow",
+    "source": "今日中に対応予定です。",
+    "reply": "あすかさんにきょう中に対応予定と伝えました。",
+    "expect": [],
+    "forbid": ["date"]
+  }
+]

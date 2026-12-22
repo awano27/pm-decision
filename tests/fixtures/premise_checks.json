@@ -1,0 +1,402 @@
+[
+  {
+    "id": "one-off-two-texts",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "QA環境の復旧は木曜夕方に延期されます",
+    "matched": true,
+    "premise": "QA環境が水曜中に復旧",
+    "evidence": "QA環境の復旧は木曜夕方に延期",
+    "impact": ["木曜夕方", "木曜の終日テスト", "公開"]
+  },
+  {
+    "id": "recorded-condition-different-weekdays",
+    "project": "灯台",
+    "content": "火曜日に終日試験できれば水曜にリリースする。",
+    "assumption": "検証環境は月曜中に復旧する。",
+    "news": "［ＰＪ：灯台］ 開発環境の復旧は予定通り。検証環境の復旧は火曜午後にずれ込みます。",
+    "matched": true,
+    "premise": "検証環境は月曜中に復旧",
+    "evidence": "検証環境の復旧は火曜午後",
+    "impact": ["火曜の終日試験", "火曜午後"]
+  },
+  {
+    "id": "date-in-dependency-also-in-main-decision",
+    "content": "ＱＡ 環境が水曜日に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "QA の復旧予定は木曜日の夕方になりました。",
+    "matched": true,
+    "impact": ["木曜の終日テスト"]
+  },
+  {
+    "id": "same-date-different-hour",
+    "project": "Pine-7",
+    "assumption": "小林さんが金曜の１３時に承認予定",
+    "content": "承認を受けてから出荷",
+    "news": "[Project:pine-7] 小林さんの承認は金曜16時の見込みです。",
+    "matched": true
+  },
+  {
+    "id": "different-dates-delivery",
+    "content": "9月2日に納品があれば検収を始める",
+    "news": "納品は9月5日を予定しています。",
+    "matched": true
+  },
+  {
+    "id": "same-day-synonyms",
+    "content": "金曜日に14時から公開予定",
+    "news": "金曜の１４時にリリースする見込みです。",
+    "matched": false
+  },
+  {
+    "id": "same-time-spelling",
+    "content": "水曜１５時に復旧を見込む",
+    "news": "水曜日15:00に復旧予定",
+    "matched": false
+  },
+  {
+    "id": "development-only",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "開発環境の復旧だけ木曜に延期されます。",
+    "matched": false
+  },
+  {
+    "id": "development-only-with-negation",
+    "content": "QA 環境の復旧が水曜日まで",
+    "news": "QAの復旧は延期なし、開発環境のみ復旧が延期されました。",
+    "matched": false
+  },
+  {
+    "id": "two-environments-one-sentence",
+    "content": "QA環境の復旧は水曜",
+    "news": "QA環境は水曜に復旧、開発環境の復旧は木曜日に延期。",
+    "matched": false
+  },
+  {
+    "id": "two-environments-positive",
+    "content": "QAの復旧が水曜中",
+    "news": "開発環境は復旧に変更なし、QA環境の復旧のみ木曜まで延期になりました。",
+    "matched": true,
+    "evidence": "QA環境の復旧のみ木曜まで延期"
+  },
+  {
+    "id": "no-postponement",
+    "content": "QAの復旧は水曜の予定",
+    "news": "QAの延期なし。",
+    "matched": false
+  },
+  {
+    "id": "formal-negation",
+    "content": "QA環境が水曜に復旧",
+    "news": "QA環境の復旧の延期はありません。",
+    "matched": false
+  },
+  {
+    "id": "verb-negation",
+    "content": "QA環境が水曜に復旧",
+    "news": "QA環境の復旧は延期されません。公開日も変更しません。",
+    "matched": false
+  },
+  {
+    "id": "unchanged-schedule",
+    "content": "QA環境の復旧が水曜",
+    "news": "QA環境は予定どおり水曜に復旧します。開発環境の復旧は木曜に変更です。",
+    "matched": false
+  },
+  {
+    "id": "question-is-not-evidence",
+    "content": "本番環境の移行は金曜",
+    "news": "本番環境の移行は月曜に変更でしょうか？",
+    "matched": false
+  },
+  {
+    "id": "same-environment-different-topic",
+    "content": "QA環境は水曜までに復旧",
+    "news": "QA環境の移行を金曜日に延期します。",
+    "matched": false
+  },
+  {
+    "id": "other-project",
+    "project": "海図",
+    "content": "月曜中に復旧する予定",
+    "news": "[PJ:気象] 復旧が火曜に延期",
+    "matched": false
+  },
+  {
+    "id": "inline-other-project",
+    "content": "[PJ:空] 木曜の納品後に検収する",
+    "news": "［プロジェクト：風］納品は翌日に変更",
+    "matched": false
+  },
+  {
+    "id": "conflicting-projects",
+    "project": "海図",
+    "content": "月曜中に復旧する予定",
+    "news": "[PJ:気象][PJ:海図] 復旧延期",
+    "matched": false
+  },
+  {
+    "id": "alias-release",
+    "content": "来週火曜にリリース",
+    "news": "公開の時期が未定になりました。",
+    "matched": true
+  },
+  {
+    "id": "delayed-with-comma",
+    "content": "本番環境の復旧が日曜まで",
+    "news": "本番環境の復旧、月曜まで遅れる見通しです。",
+    "matched": true
+  },
+  {
+    "id": "different-action-in-separate-statement",
+    "content": "来週の水曜に検収",
+    "news": "検収は水曜日を予定しています。納品延期も検討しています。",
+    "matched": false
+  },
+  {
+    "id": "ambiguous",
+    "content": "その件をお願いします",
+    "news": "延期になりました",
+    "matched": false
+  },
+  {
+    "id": "development-heading",
+    "content": "QA環境が水曜に復旧し、木曜に終日テストできれば金曜に公開",
+    "news": "開発環境の件です。復旧は木曜夕方に延期されました。",
+    "matched": false
+  },
+  {
+    "id": "development-test-is-different",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜に公開",
+    "news": "開発環境のテストを火曜に延期します。",
+    "matched": false
+  },
+  {
+    "id": "two-environments-unclear-scope",
+    "content": "QA環境は水曜に復旧予定",
+    "news": "QAは通常運転ですが開発環境は木曜夕方まで復旧が延期されました。",
+    "matched": false
+  },
+  {
+    "id": "no-delay-verb",
+    "content": "QA環境の復旧は水曜",
+    "news": "QA環境の復旧は遅れません。",
+    "matched": false
+  },
+  {
+    "id": "no-delay-compound-verb",
+    "content": "QA環境の復旧は水曜",
+    "news": "QA環境の復旧に遅延は発生していません。",
+    "matched": false
+  },
+  {
+    "id": "no-change-future",
+    "content": "金曜午前に出荷",
+    "news": "出荷予定を変更することはありません。",
+    "matched": false
+  },
+  {
+    "id": "not-postponed",
+    "content": "QA環境の復旧は水曜",
+    "news": "QA環境の復旧は延期していません。",
+    "matched": false
+  },
+  {
+    "id": "question-and-answer",
+    "content": "QA環境は水曜中に復旧",
+    "news": "QA環境の復旧は予定通りですか？QA環境の復旧を木曜夕方に変更します。",
+    "matched": true,
+    "evidence": "QA環境の復旧を木曜夕方に変更"
+  },
+  {
+    "id": "schedule-without-change-word",
+    "content": "QA環境は水曜中に復旧、木曜は終日結合テストを行う",
+    "news": "QA環境は木曜夕方に復旧します。",
+    "matched": true,
+    "impact": ["木曜の終日結合テスト", "木曜夕方"]
+  },
+  {
+    "id": "schedule-declarative",
+    "content": "QA環境は水曜中に復旧",
+    "news": "QA環境の復旧は木曜夕方です。",
+    "matched": true
+  },
+  {
+    "id": "move-back",
+    "content": "DB環境の復旧は月曜",
+    "news": "DB 環境の復旧を後ろ倒しします。",
+    "matched": true
+  },
+  {
+    "id": "different-years",
+    "content": "2026年12月31日に出荷予定",
+    "news": "出荷は2027/12/31の見込み",
+    "matched": true
+  },
+  {
+    "id": "no-calendar-to-day-of-week-inference",
+    "content": "金曜の午前中に納品される",
+    "news": "納品は12月4日の午前を予定しています。",
+    "matched": false
+  },
+  {
+    "id": "two-listed-possibilities",
+    "content": "火曜に納品できれば検収する。水曜の納品でも検収する。",
+    "news": "納品は水曜日の予定です。",
+    "matched": false
+  },
+  {
+    "id": "quote-the-actual-dated-condition",
+    "content": "復旧の確認が必要。QA環境の復旧は水曜まで。",
+    "news": "QA環境は木曜夕方に復旧予定。",
+    "matched": true,
+    "premise": "QA環境の復旧は水曜まで"
+  },
+  {
+    "id": "ambiguous-environment-when-two-listed",
+    "content": "QA環境は水曜に復旧。開発環境は火曜に復旧。",
+    "news": "復旧は木曜に延期されます。",
+    "matched": false
+  },
+  {
+    "id": "test-environment-is-not-a-test-action",
+    "content": "テスト環境の復旧が水曜まで",
+    "news": "テスト環境の移行は木曜に延期です。",
+    "matched": false
+  },
+  {
+    "id": "completion-is-not-the-common-topic",
+    "content": "本番環境の移行完了が水曜まで",
+    "news": "本番環境の復旧完了は木曜に延期です。",
+    "matched": false
+  },
+  {
+    "id": "distinct-release-is-not-a-recovery-delay",
+    "content": "QA環境が水曜に復旧し、木曜に終日テストできれば金曜に公開する",
+    "news": "公開は月曜に変更されました。",
+    "matched": true,
+    "forbid": ["終日テスト", "延期を決定"]
+  },
+  {
+    "id": "from-original-to-new-weekday",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "QA環境の復旧予定は水曜から木曜に変わりました。",
+    "matched": true,
+    "evidence": "水曜から木曜に変わりました",
+    "impact": ["木曜の終日テスト", "公開"]
+  },
+  {
+    "id": "original-date-now-unlikely",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "QA環境は水曜中の復旧が難しくなりました。",
+    "matched": true,
+    "evidence": "水曜中の復旧が難しくなりました",
+    "impact": ["木曜の終日テスト", "公開"]
+  },
+  {
+    "id": "delay-was-a-false-report",
+    "content": "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する",
+    "news": "QA環境の復旧が遅れるという話は誤報です。",
+    "matched": false
+  },
+  {
+    "id": "approval-withdrawn",
+    "content": "顧客の承認が得られればデザインを納品する。",
+    "news": "顧客より承認の取り消しがありました。",
+    "matched": true,
+    "evidence": "承認の取り消し",
+    "impact": ["承認", "納品"],
+    "forbid": ["公開", "納品を中止"]
+  },
+  {
+    "id": "no-change-in-plans",
+    "content": "QA環境が水曜中に復旧",
+    "news": "QA環境の復旧予定は変わっていません。",
+    "matched": false
+  },
+  {
+    "id": "question-about-new-date",
+    "content": "火曜に出荷を予定",
+    "news": "出荷予定は火曜から水曜に変わりましたか。",
+    "matched": false
+  },
+  {
+    "id": "not-difficult",
+    "content": "火曜に検収できれば今週出荷する",
+    "news": "火曜の検収は難しくありません。",
+    "matched": false
+  },
+  {
+    "id": "no-longer-feasible",
+    "content": "月曜に検収できれば水曜に出荷する",
+    "news": "先方によれば月曜の検収は困難になったそうです。",
+    "matched": true
+  },
+  {
+    "id": "false-rumour",
+    "content": "木曜日の出荷を予定",
+    "news": "出荷延期という情報は事実ではありません。",
+    "matched": false
+  },
+  {
+    "id": "denying-the-rumour-is-false",
+    "content": "木曜日の出荷を予定",
+    "news": "出荷が遅れるという通知は誤報ではありません。",
+    "matched": true
+  },
+  {
+    "id": "withdrawn-variant",
+    "content": "発注者の承認を前提に部材を納入する",
+    "news": "発注者の承認が撤回されました。",
+    "matched": true,
+    "impact": ["承認", "納入"]
+  },
+  {
+    "id": "approval-not-withdrawn",
+    "content": "委員会の承認後に公開",
+    "news": "委員会の承認を取り消す予定はありません。",
+    "matched": false
+  },
+  {
+    "id": "withdrawal-only-hypothetical",
+    "content": "委員会の承認後に公開",
+    "news": "承認が取り消された場合の手順を整理します。",
+    "matched": false
+  },
+  {
+    "id": "withdrawn-and-corrected",
+    "content": "顧客の承認を受けて納品",
+    "news": "承認の取り消しは誤りでした。顧客の承認期限を金曜に変更します。",
+    "matched": true,
+    "evidence": "承認期限を金曜に変更"
+  },
+  {
+    "id": "weekday-shift-without-change-verb",
+    "content": "本番環境の復旧は月曜の予定です。",
+    "news": "本番環境の復旧は月曜日から火曜日朝になりました。",
+    "matched": true,
+    "evidence": "火曜日朝"
+  },
+  {
+    "id": "range-does-not-mean-a-shift",
+    "content": "本番環境の復旧は月曜の予定です。",
+    "news": "本番環境の復旧後、月曜から火曜にかけて監視する予定です。",
+    "matched": false
+  },
+  {
+    "id": "not-expected-to-recover",
+    "content": "QA環境の復旧は水曜日中の予定。",
+    "news": "QA環境は水曜日中に復旧しない見込みです。",
+    "matched": true
+  },
+  {
+    "id": "cannot-deliver-as-planned",
+    "content": "火曜に納品できれば水曜から検収を行う",
+    "news": "火曜には納品できそうもありません。",
+    "matched": true
+  },
+  {
+    "id": "not-a-negative-forecast",
+    "content": "QA環境の復旧は水曜日中の予定。",
+    "news": "QA環境が水曜に復旧しないわけではありません。",
+    "matched": false
+  }
+]

@@ -1,0 +1,525 @@
+"""Exercise the checked-in offline HTML with real browser engines and synthetic records only.
+
+Optional developer dependency: Playwright for Python and a locally installed browser.
+The clipboard test copies a synthetic reply. No network access or Kimeru settings needed.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+FILE = (ROOT / "Kimeru.html").as_uri()
+SOURCE = "QA環境は15時に復旧する見込みです。"
+REPLY = "承知しました。15時にリリースします。"
+PAST = "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する"
+NEWS = "QA環境の復旧は木曜夕方に延期されます"
+HTML = '<img src="https://example.invalid/pixel" onerror="window.executed=1"><script>window.executed=1</script>'
+CONTACTS = [
+    ("営業", "金曜午前に公開予定。木曜のテスト結果で確定", "sent"),
+    ("サポート", "金曜午前の公開に合わせてヘルプ記事を更新してください", "draft"),
+    ("制作窓口", "前回の送信を確認", "unknown"),
+]
+
+
+def click(scope, label):
+    scope.get_by_role("button", name=label, exact=True).click()
+
+
+def fit(page):
+    overflow = page.evaluate("""() => {
+        const root = document.documentElement;
+        return [root, ...document.querySelectorAll('dialog[open],.sheet:not([hidden]),.record[open],.advice-item')]
+          .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+          .map(n => [n.nodeName, n.className, n.scrollWidth, n.clientWidth]);
+    }""")
+    assert not overflow, overflow
+
+
+def queues(page, expected):
+    expect(page.locator("#queues .number")).to_have_text([str(n) for n in expected])
+
+
+def clip(page, control, label, engine):
+    click(page, label)
+    expect(page.locator("#input-message")).to_contain_text("コピーしました")
+    if engine == "chromium":
+        assert page.evaluate("navigator.clipboard.readText()") == control.input_value()
+
+
+def isolated(page):
+    assert not page.evaluate("window.executed || window.accidental.length"), page.evaluate("window.accidental")
+    assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+
+
+def reply_flow(page, engine, shot):
+    source, draft = page.locator("#source"), page.locator("#draft")
+    expect(source).to_be_empty()
+    expect(draft).to_be_empty()
+    queues(page, [0, 0, 0])
+    shot("home")
+    result = page.locator("#result")
+    click(page, "架空の例を試す")
+    expect(source).to_have_value(SOURCE)
+    expect(draft).to_have_value(REPLY)
+    expect(result.locator(".findings li")).to_have_count(2)
+    for word in ("対象", "確約", "リリース", "見込み", "新しい約束"):
+        expect(result).to_contain_text(word)
+    expect(result.locator("mark")).to_have_count(3)
+    expect(page.get_by_role("button", name="決定・約束を記録", exact=True)).to_have_count(1)
+    shot("reply", result)
+    click(result, "引き受けて使う")
+    page.keyboard.press("Escape")
+    expect(draft).to_have_value(REPLY)
+    click(result, "引き受けて使う")
+    click(page.locator("#confirm"), "引き受けて返信案に反映")
+    expect(draft).to_have_value("QA環境の復旧を確認後、リリース可否をご連絡します。")
+    expect(result).to_be_hidden()
+    draft.press("Control+Enter")
+    expect(result).to_contain_text("新しい約束があります")
+    click(page, "修正前に戻す")
+    expect(draft).to_have_value(REPLY)
+    click(page, "約束を確認する")
+    click(result, "この案を使う")
+    expect(draft).to_have_value("QA環境は15時に復旧する見込みとのこと、承知しました。")
+    click(page, "約束を確認する")
+    expect(result.locator(".findings li")).to_have_count(0)
+    clip(page, draft, "返信案をコピー", engine)
+    queues(page, [0, 0, 0])
+    click(page, "消す")
+    source.fill("その件、よろしく")
+    click(page, "約束を確認する")
+    expect(page.locator("#input-message")).to_contain_text("未確認")
+    draft.fill("承知しました。")
+    click(page, "約束を確認する")
+    expect(result).to_contain_text("未確認")
+    draft.fill("承認済みです。本日中に対応します。")
+    click(page, "約束を確認する")
+    for word in ("承認済み", "本日中", "原文に根拠なし"):
+        expect(result).to_contain_text(word)
+    source.fill("桜案件では佐伯さんが水曜の承認後に納品予定です。")
+    draft.fill("森さんが木曜に納品します。")
+    source.focus()
+    source.press("Tab")
+    expect(draft).to_be_focused()
+    draft.press("Control+Enter")
+    for word in ("日時", "確約", "担当者", "前提条件"):
+        expect(result).to_contain_text(word)
+    source.fill("連絡用の長い文章です。" * 650 + HTML + "。" + SOURCE)
+    long_reply = "変更依頼について関係者へ共有する資料を確認中です。" * 240 + REPLY + HTML
+    draft.fill(long_reply)
+    click(page, "架空の例を試す")
+    click(page.locator("#confirm"), "キャンセル")
+    expect(draft).to_have_value(long_reply)
+    click(page, "約束を確認する")
+    fit(page)
+    expect(result.locator("img,script")).to_have_count(0)
+    expect(result).to_contain_text(HTML)
+    draft.fill(long_reply + "追記")
+    expect(result).to_be_hidden()
+    clip(page, draft, "返信案をコピー", engine)
+    fit(page)
+    isolated(page)
+    page.reload()
+    expect(source).to_be_empty()
+    expect(draft).to_be_empty()
+    queues(page, [0, 0, 0])
+
+
+def add_case(page, shot):
+    click(page, "決定の見直し")
+    past, news, result = page.locator("#past"), page.locator("#news"), page.locator("#comparison")
+    past.fill(PAST)
+    news.fill(NEWS)
+    click(page, "架空の案件を試す")
+    click(page.locator("#confirm"), "キャンセル")
+    expect(past).to_have_value(PAST)
+    click(page, "見直す決定を探す")
+    expect(result).to_contain_text("木曜の終日テスト")
+    expect(result).to_contain_text("連絡先が未記録")
+    assert "営業" not in result.inner_text()
+    assert "延期を決定しました" not in result.inner_text()
+    for text in ["開発環境の復旧だけ木曜夕方に延期", "QAの延期なし", "QA環境の復旧に延期はありません"]:
+        news.fill(text)
+        click(page, "見直す決定を探す")
+        expect(result).to_contain_text("見直し候補は見つかりませんでした")
+    news.fill(NEWS)
+    click(page, "決定と連絡先を記録")
+    modal = page.locator("#editor")
+    modal.get_by_label("案件名").fill("あさぎ")
+    expect(modal.get_by_label("決定したこと")).to_have_value(PAST)
+    modal.get_by_label("決定の理由").fill("終日テストが必要")
+    modal.get_by_label("前提・条件").fill("QA環境が水曜中に復旧する")
+    modal.get_by_label("根拠のメモ").fill("月曜の打ち合わせ")
+    modal.get_by_label("この決定を見直しの対象にする").check()
+    modal.get_by_label("見直し期限").fill("2099-05-09")
+    for i, (to, text, state) in enumerate(CONTACTS):
+        click(modal, "連絡先を追加")
+        person = modal.locator("fieldset").last
+        person.get_by_label("相手（必須）").fill(to)
+        person.get_by_label("連絡文").fill(text)
+        person.get_by_label("送信状況").select_option(state)
+        if i == 0:
+            person.get_by_label("連絡作業は完了").check()
+            person.get_by_label("相手の回答").select_option("waiting")
+        else:
+            expect(person.get_by_label("相手の回答")).to_be_disabled()
+    click(modal, "約束を追加")
+    task = modal.locator("fieldset").last
+    task.get_by_label("何をするか").fill("結果を連絡")
+    task.get_by_label("誰が").fill("担当PM")
+    task.get_by_label("誰に").fill("営業")
+    task.get_by_label("いつまでに").fill("木曜中")
+    task.get_by_label("条件").fill("試験後")
+    fit(page)
+    click(modal, "このタブに記録")
+    expect(modal).to_be_hidden()
+    queues(page, [1, 1, 1])
+    expect(result).to_contain_text("木曜の終日テスト")
+    advice = result.locator(".advice-item")
+    expect(advice).to_have_count(3)
+    for i, labels in enumerate([["営業", "送信確認済み", "作業完了", "状況説明案"],
+                                ["サポート", "下書き", "保留"], ["制作窓口", "先に送信履歴を確認"]]):
+        for label in labels:
+            expect(advice.nth(i)).to_contain_text(label)
+    expect(advice.nth(2).locator("textarea")).to_have_count(0)
+    advice.first.locator("textarea").fill("日程の確認中です。補足は口頭でお伝えします。")
+    for action, expected in [("予定を維持", "訂正は不要"), ("別件", "連絡の変更はありません"),
+                             ("延期を決定", "訂正案"), ("確認中", "状況説明案")]:
+        click(result, action)
+        expect(result).to_contain_text(expected)
+    expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
+    advice.first.get_by_label("別の下書きとして残す").check()
+    advice.nth(1).get_by_label("元の下書きを更新する").check()
+    shot("review", result)
+    click(advice.first, "文案をコピー")
+    expect(advice.first).to_contain_text("コピーしました")
+    queues(page, [1, 1, 1])
+    result.get_by_label("判断の理由").fill("試験時間を確認")
+    click(result, "この判断を記録")
+    expect(result).to_contain_text("このタブに記録しました")
+    click(page, "見直す決定を探す")
+    expect(result).to_contain_text("すでに記録")
+    expect(result.locator(".review-result")).to_have_count(0)
+    click(result, "判断を続ける")
+    expect(advice).to_have_count(3)
+    expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
+    click(result, "予定を維持")
+    for item in [advice.first, advice.nth(1)]:
+        proposal = item.locator("textarea").input_value()
+        assert "維持" in proposal and "確認中" not in proposal and "お待ち" not in proposal
+        item.get_by_label("元の下書きを更新する").check()
+    result.get_by_label("判断の理由").fill("代替環境を利用")
+    click(result, "この判断を記録")
+    news.fill("QA環境の復旧は翌週に延期されます。")
+    click(page, "見直す決定を探す")
+    click(result, "別件")
+    click(result, "この判断を記録")
+    click(page, "見直す決定を探す")
+    expect(result).to_contain_text("記録済み（別件）")
+    click(result, "記録を開く")
+    record = page.locator("#record-list .record[open]")
+    expect(record).to_contain_text("試験時間を確認")
+    expect(record).to_contain_text("代替環境を利用")
+    click(record, "回答を受領")
+    click(record, "約束を完了にする")
+    queues(page, [1, 0, 0])
+    fit(page)
+    # A second, unselected entry includes a deliberately private synthetic value.
+    click(page, "記録を追加")
+    modal.get_by_label("決定したこと").fill("未選択の案件を混ぜない")
+    click(modal, "このタブに記録")
+    queues(page, [1, 0, 0])
+
+
+def save_file(page, label):
+    with page.expect_download() as event:
+        click(page.locator("#data"), label)
+    return event.value.path().read_text(encoding="utf-8")
+
+
+def load_file(page, raw):
+    click(page, "保存・読込")
+    page.locator("#file-input").set_input_files({
+        "name": "notes.json", "mimeType": "application/json", "buffer": raw.encode("utf-8"),
+    })
+
+
+def round_trip(page, url, shot):
+    click(page, "保存・読込")
+    modal = page.locator("#data")
+    expect(modal.get_by_role("button", name="JSONを保存")).to_be_disabled()
+    expect(modal.locator(".selections")).to_contain_text("宛先　営業、サポート、制作窓口")
+    modal.locator(".selections").get_by_text("あさぎ", exact=False).click()
+    reduced = save_file(page, "JSONを保存")
+    notes = save_file(page, "Markdownを書き出す")
+    for data in [reduced,notes]:
+        for secret in [NEWS, CONTACTS[0][1], CONTACTS[1][1], "未選択の案件を混ぜない"]:
+            assert secret not in data
+        for keep in ["あさぎ", "代替環境を利用", "制作窓口", "結果を連絡"]:
+            assert keep in data, keep
+    assert json.loads(reduced)["records"][0]["contacts"][0]["answer"] == "answered"
+    assert "回答受領済み" in notes
+    modal.get_by_label("受け取った原文・新着・相手別の連絡文も含める").check()
+    full = save_file(page, "JSONを保存")
+    assert "補足は口頭" in full and "補足は口頭" not in reduced
+    contacts = json.loads(full)["records"][0]["contacts"]
+    assert len(contacts) == 4 and contacts[0]["state"] == "sent"
+    assert all(c["state"] == "draft" and "維持" in c["text"] for c in (contacts[1], contacts[-1]))
+    click(modal, "JSONの保存を確認しました")
+    assert NEWS in full and CONTACTS[0][1] in full and "未選択の案件を混ぜない" not in full
+    fit(page)
+    click(modal, "このタブの入力・記録を全消去")
+    click(page.locator("#confirm"), "全消去する")
+    queues(page, [0, 0, 0])
+    isolated(page)
+    page.goto(url)
+    load_file(page, reduced)
+    expect(modal).to_be_hidden()
+    expect(page.locator(".record")).to_have_count(1)
+    queues(page, [1, 0, 0])
+    click(page, "決定の見直し")
+    expect(page.locator("#target")).to_have_value("all")
+    page.locator("#news").fill(NEWS + "。")
+    click(page, "見直す決定を探す")
+    expect(page.locator("#comparison")).to_contain_text("記録済み（予定を維持）")
+    page.locator("#news").fill("QA環境の復旧は金曜の夕方に変更します。")
+    click(page, "見直す決定を探す")
+    expect(page.locator("#comparison")).to_contain_text("見直し候補")
+    click(page.locator("#comparison"), "延期を決定")
+    click(page.locator("#comparison"), "この判断を記録")
+    click(page.locator("#confirm"), "延期を記録")
+    queues(page, [0, 0, 0])
+    click(page.locator("#comparison"), "記録を開く")
+    expect(page.locator(".record")).to_contain_text("延期決定")
+    click(page, "決定を置き換える")
+    editor = page.locator("#editor")
+    editor.get_by_label("新しい決定").fill("翌月曜に公開する")
+    editor.get_by_label("決定の理由").fill("試験日を確保できた")
+    click(editor, "変更を記録")
+    queues(page, [1, 0, 0])
+    expect(page.locator(".record")).to_contain_text("終日テストが必要")
+    click(page, "期限を終了")
+    click(editor, "有効期限を終了")
+    queues(page, [0, 0, 0])
+    load_file(page, '{"version":')
+    expect(modal).to_contain_text("読み取れません")
+    click(modal.locator(".modal-bottom"), "閉じる")
+    expect(page.locator(".record")).to_contain_text("翌月曜に公開する")
+    payload = json.loads(full)
+    record = payload["records"][0]
+    record["content"] += "資料" * 1200 + HTML
+    record["contacts"][0]["to"] = HTML
+    record["history"][0]["news"] = HTML
+    record["reason"] += HTML
+    load_file(page, json.dumps(payload))
+    click(page.locator("#confirm"), "キャンセル")
+    click(modal.locator(".modal-bottom"), "閉じる")
+    expect(page.locator(".record")).to_contain_text("翌月曜に公開する")
+    load_file(page, json.dumps(payload))
+    click(page.locator("#confirm"), "置き換えて読み込む")
+    expect(modal).to_be_hidden()
+    page.locator(".record > summary").click()
+    expect(page.locator(".record")).to_contain_text(HTML)
+    expect(page.locator(".record img, .record script")).to_have_count(0)
+    fit(page)
+    click(page, "決定を取り消す")
+    click(editor, "決定を取り消し")
+    queues(page, [0, 0, 0])
+
+
+def sample_flow(page, shot):
+    click(page, "決定の見直し")
+    click(page, "架空の案件を試す")
+    click(page.locator("#confirm"), "例に置き換える")
+    output = page.locator("#comparison")
+    expect(output).to_contain_text("木曜の終日テスト")
+    expect(output).to_contain_text("営業")
+    expect(output).to_contain_text("サポート")
+    shot("example", output)
+    page.locator("#past").fill("開発環境の復旧が火曜なら木曜に納品する")
+    page.locator("#news").fill("開発環境の復旧は木曜に延期されます")
+    click(page, "見直す決定を探す")
+    expect(output).to_contain_text("連絡先が未記録")
+    assert "営業" not in output.inner_text()
+
+
+def record_from_reply(page):
+    """A send belongs to one recipient and one text. Editing must never transfer it."""
+    click(page, "保存・読込")
+    click(page, "このタブの入力・記録を全消去")
+    click(page.locator("#confirm"), "全消去する")
+    source = "保存範囲の確認用。QA環境が水曜に戻る見込みです。"
+    page.locator("#source").fill(source)
+    page.locator("#draft").fill(PAST)
+    click(page, "決定・約束を記録")
+    modal = page.locator("#editor")
+    click(modal, "決定に使う")
+    expect(modal.get_by_label("決定したこと")).to_have_value(PAST)
+    until = modal.get_by_label("見直し期限")
+    expect(until).to_be_disabled()
+    modal.get_by_label("この決定を見直しの対象にする").check()
+    expect(until).to_be_enabled()
+    modal.get_by_label("受け取った文章を根拠として残す").check()
+    click(modal, "連絡文に使う")
+    expect(modal.get_by_label("連絡文", exact=True)).to_have_value(PAST)
+    modal.get_by_label("相手（必須）").fill("開発")
+    modal.get_by_label("送信状況").select_option("sent")
+    modal.get_by_label("連絡作業は完了").check()
+    modal.get_by_label("相手の回答").select_option("waiting")
+    modal.get_by_label("相手（必須）").fill("営業")
+    expect(modal.get_by_label("送信状況")).to_have_value("draft")
+    expect(modal.get_by_label("連絡作業は完了")).not_to_be_checked()
+    expect(modal.get_by_label("相手の回答")).to_have_value("none")
+    modal.get_by_label("送信状況").select_option("sent")
+    modal.get_by_label("連絡作業は完了").check()
+    modal.get_by_label("相手の回答").select_option("waiting")
+    click(modal, "約束に使う")
+    expect(modal.get_by_label("何をするか")).to_have_value(PAST)
+    click(modal, "このタブに記録")
+    queues(page, [1, 1, 1])
+    click(page, "内容・連絡先を編集")
+    modal.get_by_label("相手（必須）").fill("サポート")
+    expect(modal.get_by_label("送信状況")).to_have_value("draft")
+    expect(modal.get_by_label("相手の回答")).to_have_value("none")
+    expect(modal.get_by_label("連絡作業は完了")).not_to_be_checked()
+    modal.get_by_label("送信状況").select_option("sent")
+    modal.get_by_label("連絡文", exact=True).fill("確認結果をお知らせします。")
+    expect(modal.get_by_label("送信状況")).to_have_value("draft")
+    modal.get_by_label("受け取った文章を残す").uncheck()
+    click(modal, "変更を記録")
+    queues(page, [1, 1, 0])
+    click(page, "決定の見直し")
+    expect(page.locator("#target")).to_have_value("all")
+    page.locator("#news").fill(NEWS)
+    click(page, "見直す決定を探す")
+    click(page, "この判断を記録")
+    expect(page.locator("#comparison")).to_contain_text("このタブに記録しました")
+    click(page, "保存・読込")
+    data = page.locator("#data")
+    data.get_by_label("すべて選択").check()
+    trimmed = save_file(page, "JSONを保存")
+    data.get_by_label("受け取った原文・新着・相手別の連絡文も含める").check()
+    complete = save_file(page, "JSONを保存")
+    assert source not in trimmed and source not in complete
+    assert NEWS not in trimmed and NEWS in complete
+    click(data, "このタブの入力・記録を全消去")
+    click(page.locator("#confirm"), "全消去する")
+    queues(page, [0, 0, 0])
+    load_file(page, trimmed)
+    expect(data).to_be_hidden()
+    click(page, "決定の見直し")
+    page.locator("#news").fill(NEWS)
+    click(page, "見直す決定を探す")
+    click(page, "判断を続ける")
+    expect(page.locator("#comparison")).to_contain_text(NEWS)
+    click(page, "予定を維持")
+    click(page, "この判断を記録")
+    click(page, "記録を開く")
+    click(page, "期限を終了")
+    click(modal, "有効期限を終了")
+    click(page, "内容・連絡先を編集")
+    modal.get_by_label("決定したこと").fill(PAST + "。追記。")
+    expect(modal.get_by_label("この決定を見直しの対象にする")).to_be_disabled()
+    click(modal, "変更を記録")
+    queues(page, [0, 1, 0])
+    click(page, "記録を削除")
+    click(page.locator("#confirm"), "削除する")
+    queues(page, [0, 0, 0])
+    fit(page)
+
+
+def run(browser, engine, width, height, offline, screenshots):
+    context = browser.new_context(viewport={"width": width, "height": height}, locale="ja-JP",
+                                  accept_downloads=True, offline=offline)
+    if engine == "chromium":
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+    attempts, errors = [], []
+    context.on("request", lambda req: attempts.append(req.url))
+    context.on("page", lambda p: p.on("pageerror", lambda e: errors.append(str(e))))
+    # Catch network *attempts* as well as successful fetches, even when the engine is online.
+    context.route("**/*", lambda route: route.continue_() if route.request.url == FILE else route.abort())
+    context.add_init_script("""
+      window.accidental = [];
+      for (const k of ['KIMERU_WRITER','KIMERU_BACKEND','KIMERU_EXECUTE','KIMERU_ADO_ORG','TYPESAFE_API_KEY']) {
+        Object.defineProperty(window, k, {get() { window.accidental.push(k); return 'fixture'; }});
+      }
+      window.addEventListener('securitypolicyviolation', e => window.accidental.push(e.violatedDirective));
+      window.open = () => window.accidental.push('popup');
+    """)
+    page = context.new_page()
+    page.on("popup", lambda popup: errors.append("unexpected popup"))
+    page.set_default_timeout(5000)
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+
+    def shot(name, locator=None):
+        fit(page)
+        if screenshots:
+            expect(page.locator("#toast")).to_be_hidden()
+            screenshots.mkdir(parents=True, exist_ok=True)
+            path = screenshots / f"{name}-{width}.png"
+            if locator is None:
+                page.screenshot(path=path, full_page=True)
+            else:
+                locator.screenshot(path=path)
+
+    try:
+        page.goto(FILE)
+        reply_flow(page, engine, shot)
+        add_case(page, shot)
+        round_trip(page, FILE, shot)
+        sample_flow(page, shot)
+        record_from_reply(page)
+        isolated(page)
+        # Edge can expose an internal, empty target with no opener during downloads.
+        # Any popup, other navigation or application request is still a failure.
+        for tab in context.pages:
+            if tab != page:
+                assert not tab.url and tab.opener() is None, tab.url[:65]
+        assert page.url == FILE
+        outside = [url for url in attempts if url != FILE]
+        assert not outside and not errors, (outside,errors)
+        print(f"{engine} {browser.version}, {width}x{height}, offline={offline}, "
+              f"local file requests={len(attempts)}, other requests={len(outside)}, errors={len(errors)}", flush=True)
+    except Exception:
+        print("Requests", attempts, "errors", errors, flush=True)
+        if screenshots:
+            screenshots.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=screenshots / f"failed-{width}.png", full_page=True)
+        raise
+    finally:
+        context.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox", "webkit"))
+    parser.add_argument("--executable", type=Path, help="optional local Playwright browser binary")
+    parser.add_argument("--screenshots", type=Path, help="optional output directory for synthetic examples")
+    args = parser.parse_args()
+    dest = args.screenshots.resolve() if args.screenshots else None
+    executable = args.executable.resolve() if args.executable else None
+    env = {k:v for k,v in os.environ.items() if k.upper() in {"PATH","SYSTEMROOT","WINDIR","HOME","USERPROFILE",
+           "LOCALAPPDATA","APPDATA","TEMP","TMP","TMPDIR","COMSPEC","SYSTEMDRIVE","DISPLAY","XDG_RUNTIME_DIR"}}
+    env.update(KIMERU_WRITER="cmd", KIMERU_WRITER_CMD="fixture-do-not-run", KIMERU_BACKEND="jev",
+               KIMERU_EXECUTE="teams.reply", KIMERU_ADO_ORG="example.invalid", TYPESAFE_API_KEY="fixture")
+    previous = Path.cwd()
+    with TemporaryDirectory() as work:
+        try:
+            os.chdir(work)
+            with sync_playwright() as p:
+                browser = getattr(p,args.browser).launch(executable_path=executable, env=env, headless=True)
+                try:
+                    for width, height, offline in [(1366,900,False), (390,844,True)]:
+                        run(browser, args.browser, width, height, offline, dest)
+                finally:
+                    browser.close()
+        finally:
+            os.chdir(previous)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,25 +1,54 @@
-# kimeru
+# Kimeru
 
-**依頼ごとに返信案を用意し、自分の判断待ち・相手の回答待ち・承認後の作業を一覧にします。**
+**決めたことを忘れない。見直すタイミングを逃さない。**
 
-Windows と Teams を使う PM・開発リーダー向けのツールです。Teams の相談、Azure DevOps（ADO）の作業項目、監視アラート、議事録から、確認すべき点と対応手順をまとめます。
+顧客・営業・開発・QA と日程や仕様を調整する PM、開発リーダーのためのツールです。返信で見込みを確約に変えていないかを送る前に確認できます。前提が変わったら、訂正が必要な相手と、まだ送らずにおく下書きを見分けられます。
 
-[外部接続なしで試す](#-まず動かす) · [案件一覧を見る](#画面と記録) · [日々の操作](#毎日の使い方) · [Teams で使う準備](#業務で使う準備) · [更新 ZIP を使う](#windows-更新版を使う)
+## すぐ試す
 
-## できること
+1. **[Kimeru.html を開く](Kimeru.html)**。GitHub では右上の **Download raw file（↓）** で保存し、ダウンロードしたファイルをブラウザで開きます。ZIP を展開した場合は直下の同じファイルを開きます。
+2. 「受け取った文章」と「自分または AI が書いた返信案」を貼り、**約束を確認する** を押します。手元に文章がなければ **架空の例を試す** で結果まで進めます。
+3. 該当箇所を見比べ、返信案を直します。送るときはあなたがコピーして、宛先と内容を確認してください。Kimeru からの送信はなく、スマホには通知されません。
 
-> リリース日を来週火曜にずらしてよいか判断お願いします。QA 環境が止まっていて、結合テストが半分終わっていません
+この HTML は Python、API キー、Teams、Azure、モデル設定を使いません。外部通信・自動保存はありません。日本語の表現をルールで照合するため、指摘がなくても内容の確認は必要です。
 
-体験モードの架空の相談です。kimeru は、復旧の見込み、残りのテスト日数、日程変更の影響先を確認事項に挙げます。返信案にある **「15 時」は元の相談にない** ため、送信前に警告が出ます。
+## 同じ15時でも、何を約束したかが違う
 
-- **初案**　受領しました。QA 環境の復旧見込みを確認し、**本日 15 時までに**日程の判断をお返しします。
-- **修正後**　受領しました。QA 環境の復旧見込みを確認してから、日程の判断をお返しします。
+| | 実際の入出力例 |
+|---|---|
+| 受け取った文章 | QA環境は15時に**復旧**する**見込み**です。 |
+| 返信案 | 承知しました。15時に**リリースします**。 |
+| 確認点 | 対象が「復旧」から「リリース」に、見込みが確約に変わっています。 |
+| 受領だけを伝える | QA環境は15時に復旧する見込みとのこと、承知しました。 |
+| 連絡を引き受ける場合 | QA環境の復旧を確認後、リリース可否をご連絡します。 |
 
-台本では `修正 1 時刻は約束せず短く` で文面を直し、`OK 1` で承認します。**承認だけでは相手に送信されません。** 既定では、承認した返信案をあなたがコピーして送ります。スマホには通知されません。
+最後の案には「連絡する」という約束が加わります。引き受ける前に確認画面が出ます。
+
+[初期画面](assets/readme/offline-home.png) ・ [スマホ幅の結果](assets/readme/offline-mobile.png)
+
+<img src="./assets/readme/offline-reply.png" width="860" alt="原文と返信案の該当表現を並べ、対象と確実性の変化を示す。受領だけの案と、連絡を引き受ける案から選べる。">
+
+### 翌日、前提が変わったら
+
+**決定の見直し → 架空の案件を試す** で、水曜の QA 復旧が木曜夕方に延びる例を開けます。木曜に終日テストできるかを確かめてから、金曜の公開をどうするか自分で決めます。送信済みの営業には状況説明、サポートには未送信の下書きの保留が表示されます。[実際の画面](assets/readme/offline-review.png)
+
+継続するには、必要な決定・約束を記録し、**保存・読込** で対象を選んで JSON を保存します。次回はその JSON を読み込み、新着だけを貼り付けます。保存先はブラウザのダウンロード先です。ファイルは平文で、原文・新着・連絡文は既定で含めません。[記録・削除と照合範囲](docs/offline.md)
+
+### English quick start
+
+Kimeru helps project leads spot commitments added to a Japanese reply and revisit decisions when assumptions change. Download [Kimeru.html](Kimeru.html) with **Download raw file** and open it locally. Paste the incoming message on the left and your draft on the right. Select **約束を確認する** to compare, or **架空の例を試す** to try the sample. The interface and rules are in Japanese. No account, network, or installation is required. Use **保存・読込** to export selected records as JSON and reopen them later.
+
+## CLI と Teams で使う
+
+Python 版では、Teams の相談・Azure DevOps（ADO）の作業項目・監視アラート・議事録から、確認点と対応手順を整理します。既定はキーワードによる簡易判定です。ブラウザ版の記録とは独立しています。
+
+[外部接続なしの CLI 体験](#-まず動かす) ・ [案件一覧](#画面と記録) ・ [日々の操作](#毎日の使い方) ・ [Teams の準備](#業務で使う準備) ・ [更新 ZIP](#windows-更新版を使う)
 
 ## 🚀 まず動かす
 
-**Python 3.10 以上**で試せます。追加の Python パッケージ、API キー、Teams や ADO のアカウントは不要です。
+**Python 3.10 以上**で承認の流れを試せます。追加の Python パッケージ、API キー、Teams や ADO のアカウントは不要です。
+
+架空の「リリース日を来週火曜にずらしてよいか」という相談で、原文にない「本日 15 時までに」を含む初案を修正します。台本の `OK 1` で承認した後も返信は未送信です。
 
 ```powershell
 git clone https://github.com/awano27/pm-decision.git kimeru
@@ -275,6 +304,7 @@ GitHub のソース ZIP には Python、モデル、外部 CLI は含まれま�
 
 | 知りたいこと | 資料 |
 |---|---|
+| 自分の文章で試す・決定を見直す | [オフライン版](docs/offline.md) / [受入条件](docs/offline-acceptance.md) / [文例の提供方法](CONTRIBUTING.md) |
 | 自分の Teams で 1 回動かす | [最初の 30 分](docs/quickstart.md) |
 | Windows で更新版を使う | [配布 ZIP の手順書](docs/update-quickstart.txt) / [ソース版の起動・モデル指定・既存タスクの扱い](docs/kimeru-one-command.md) |
 | 利用例・承認・止め方・困ったとき | [使い方の詳細](docs/usage.md) |

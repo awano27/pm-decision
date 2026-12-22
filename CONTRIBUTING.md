@@ -1,5 +1,33 @@
 # 貢献のしかた
 
+## コードを書かずに文例を届ける
+
+架空の文を 1 組用意して、[Issues](https://github.com/awano27/pm-decision/issues) に下の 4 行を貼ってください。実際の会話、社名、人名、URL、番号、スクリーンショットは使わず、一から作った架空の状況にしてください。間違って指摘された言い換えや、見逃した条件も歓迎します。
+
+```text
+受け取った文章　青空案件の納品は水曜の見込みです。
+返信案　水曜に納品します。
+期待する指摘　見込みが確約になった
+出してはいけない指摘　曜日や作業が変わった
+```
+
+指摘が要らない例は「期待する指摘　なし」とします。決定の見直しなら最初の 2 行に「過去の決定」「新しい情報」と書き、残りの 2 行に見直したい点と誤って扱ってほしくない点を書いてください。
+
+メンテナーは [返信の共通例](tests/fixtures/reply_checks.json) または [前提の共通例](tests/fixtures/premise_checks.json) に追加します。返信の `expect` と `forbid` は、対象 `target`、確実性 `certainty`、日時 `date`、担当 `owner`、条件 `condition`、完了 `completion`、新しい引き受け `promise` で指定します。曖昧なら `unknown` も指定します。前提は `matched` と、原文・新着の抜粋や影響の説明に必要な語句で確認します。
+
+## オフライン版を変更する
+
+配布物は [Kimeru.html](Kimeru.html) です。編集するのは [web/](web) と比較用の Python モジュールです。生成に Python 3.10 以上を使います。利用者にビルドは不要です。
+
+```bash
+python tools/build_offline.py
+python tools/build_offline.py --check
+python -m unittest -v tests.test_offline tests.test_reply_check tests.test_premise_check
+python tools/verify_offline.py --screenshots out/offline-check
+```
+
+Node.js がある場合は共通入力の Python・JavaScript 間の一致と記録の状態遷移も検証します。最後のコマンドには Python 版 Playwright と対応する Chromium が必要です。ブラウザでは架空の文をクリップボードへコピーします。外部サービスは不要です。画面キャプチャやログに実データを混ぜないでください。[受入条件と試行手順](docs/offline-acceptance.md)
+
 ## 開発の流れ
 
 

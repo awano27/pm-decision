@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'sha256-@@STYLE_HASH@@'; script-src 'sha256-@@SCRIPT_HASH@@'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<title>Kimeru | 返信と決定の確認</title>
+<!-- Generated from web/ by tools/build_offline.py. MIT License. -->
+<style>@@STYLE@@</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.4"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 8v10a2 2 0 0 0 2 2h13a2 2 0 0 0 2-1.5l2-8.5H7l-2 8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M3 12l3-7h12l3 7v7H3zM3 12h5l1.5 3h5l1.5-3h5"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5M4 15l5 5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 5 5M7 10l2 2 4-4"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-example" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-erase" viewBox="0 0 24 24"><path d="m3 13 10-10 8 8-9 9H9zM7 9l8 8M12 20h9"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 4v16m-8-8h16"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.4 7M3 4v6h6M12 7v5l4 2"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="m3 10 8-7v5c6 0 10 4 10 12-2-4-5-6-10-6v4z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M6 9l6 6 6-6M4 16v5h16v-5"/></symbol>
+</svg>
+<a class="skip" href="#main">本文へ移動</a>
+<header class="mast">
+  <div class="bar wrap">
+    <div class="brand" aria-label="Kimeru">
+      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36"><rect x="1" y="1" width="34" height="34" rx="10" fill="#00695b"/><path stroke="white" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M10 9v18m1-7 6-5 10 12"/><path stroke="#ffda6b" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="m16 11 4 4 8-8" fill="none"/></svg>
+      Kimeru
+    </div>
+    <nav aria-label="主な操作">
+      <button data-page="reply" aria-current="page">返信チェック</button>
+      <button data-page="review">決定の見直し</button>
+      <button data-page="records">記録一覧 <span id="record-count" hidden></span></button>
+    </nav>
+    <div class="bar-end">
+      <span class="privacy"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>端末内のみ</span>
+      <button id="files" class="outline compact"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>保存・読込</button>
+    </div>
+  </div>
+</header>
+<main id="main" class="wrap" tabindex="-1">
+  <noscript>ブラウザでJavaScriptを有効にしてから、もう一度開いてください。</noscript>
+  <section id="reply" class="page" aria-labelledby="reply-heading">
+    <div class="hero">
+      <div>
+        <h1 id="reply-heading">返信で<span class="underline">増えた約束</span>を見つける</h1>
+        <p>受け取った文章と返信案を比べて、日時や条件、言い切り方の変化を確認します。</p>
+      </div>
+      <svg class="illustration" viewBox="0 0 222 102" fill="none" aria-hidden="true">
+        <g stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#e0eee8" d="M44 84C24 77 24 47 45 32 72 12 144 12 165 34 201 71 164 94 122 94Z"/>
+          <path stroke="#79a497" stroke-width="1.8" d="M17 67h-8m18 7-7 4M192 16l2-7m6 11 7-4"/>
+          <g transform="rotate(-8 75 52)">
+            <path d="M42 13h75a5 5 0 0 1 5 5v48a5 5 0 0 1-5 5H67L50 83V71h-8a6 6 0 0 1-6-6V19a6 6 0 0 1 6-6z" fill="#fff" stroke="#28665d" stroke-width="2"/>
+            <path d="M50 29h50m-50 11h31m10 0h15M50 52h45" stroke="#83a99f" stroke-width="3.4"/>
+            <path stroke="#f4c544" stroke-width="5" d="M72 52h24"/>
+          </g>
+          <g transform="rotate(6 138 53)">
+            <path d="M90 28h82a5 5 0 0 1 5 5v45a5 5 0 0 1-5 5h-7v11l-16-11H90a5 5 0 0 1-5-5V33a5 5 0 0 1 5-5z" fill="#006b5b" stroke="#154e48" stroke-width="2"/>
+            <path d="M99 43h55m-55 11h44m-44 11h27" stroke="#e3faf0" stroke-width="3.4"/>
+            <path d="M128 43h22" stroke="#ffda69" stroke-width="4.6"/>
+          </g>
+          <circle cx="163" cy="55" r="22" fill="#fffdf5" stroke="#193f3d" stroke-width="3.6"/>
+          <path d="m153 55 7 7 13-15" stroke="#008170" stroke-width="4.2"/>
+          <path d="m179 71 20 20" stroke="#193f3d" stroke-width="8"/><path d="m183 75 15 15" stroke="#f7c658" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+    <div class="sheet editor">
+      <div class="pair inputs">
+        <div class="field">
+          <label for="source"><svg class="ico" aria-hidden="true"><use href="#i-in"/></svg>受け取った文章</label>
+          <textarea id="source" rows="6" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="メールやチャットの原文を貼り付けてください。"></textarea>
+        </div>
+        <div class="field">
+          <label for="draft"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg>自分または AI が書いた返信案</label>
+          <textarea id="draft" rows="6" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="送る前の返信案を入力してください。"></textarea>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="row auxiliary">
+          <button id="sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>架空の例を試す</button>
+          <button id="clear" class="quiet"><svg class="ico" aria-hidden="true"><use href="#i-erase"/></svg>消す</button>
+          <button id="undo" class="link" hidden>修正前に戻す</button>
+        </div>
+        <div class="row call">
+          <button id="copy" class="outline" disabled><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>返信案をコピー</button>
+          <button id="check" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>約束を確認する</button>
+        </div>
+      </div>
+      <div id="input-message" role="status"></div>
+    </div>
+    <div id="result" hidden tabindex="-1"></div>
+    <div class="under-editor">
+      <details class="guide">
+        <summary>確認できる範囲</summary>
+        <p>日本語の明確な日時、対象、担当者、条件、見込みと確約、承認・完了の表現を端末内のルールで比べます。文脈、暗黙の主語、複数の話題や否定を読み違えることがあります。</p>
+        <p>指摘がなくても、送信前に根拠と宛先はご自身で確認してください。各欄は最大2万文字です。両方の欄から Ctrl / ⌘ + Enter でも確認できます。</p>
+      </details>
+      <button id="remember" class="link"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>決定・約束を記録</button>
+    </div>
+  </section>
+  <section id="review" class="page" aria-labelledby="review-heading" hidden>
+    <div class="hero">
+      <div><h1 id="review-heading">決定の前提を見直す</h1>
+      <p>以前の決定と新しい情報を比べ、どの相手に説明が必要かを整理します。</p></div>
+    </div>
+    <div class="sheet editor">
+      <div class="row spread pick">
+        <label for="target">比較する決定</label>
+        <select id="target"><option value="manual">過去の決定を貼り付ける</option></select>
+      </div>
+      <div class="pair inputs">
+        <div id="manual-field" class="field">
+          <label for="past">過去の決定</label>
+          <textarea id="past" rows="5" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="何を、どんな前提で決めましたか？"></textarea>
+        </div>
+        <div id="selected-record" class="note" hidden></div>
+        <div class="field">
+          <label for="news">新しい情報</label>
+          <textarea id="news" rows="5" maxlength="20000" autocomplete="off" spellcheck="false" placeholder="新着のメールやチャットを貼り付けてください。"></textarea>
+        </div>
+      </div>
+      <div id="sample-contacts" hidden></div>
+      <div class="toolbar">
+        <div class="row auxiliary">
+          <button id="review-sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>架空の案件を試す</button>
+          <button id="review-clear" class="quiet"><svg class="ico" aria-hidden="true"><use href="#i-erase"/></svg>消す</button>
+        </div>
+        <button id="compare" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-review"/></svg>見直す決定を探す</button>
+      </div>
+      <div id="review-message" role="status"></div>
+    </div>
+    <div id="comparison" hidden tabindex="-1"></div>
+    <div class="under-editor">
+      <details class="guide"><summary>照合の手がかり</summary>
+        <p>復旧や納品などの共通語と、日時や延期・変更の表現を照合します。同じ言葉で別の案件を拾うことがあります。案件を絞るか、新着に [PJ:案件名] を付けてください。</p>
+        <p>送信履歴を取得する機能はありません。宛先と送信状況は記録したものだけを使います。</p>
+      </details>
+      <button id="add-past" class="link"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>決定と連絡先を記録</button>
+    </div>
+  </section>
+  <section id="records" class="page" aria-labelledby="records-heading" hidden>
+    <div class="hero">
+      <div><h1 id="records-heading">記録一覧</h1>
+        <p>このタブの記録です。次回に引き継ぐには、閉じる前にJSONを保存してください。</p></div>
+      <button id="create-record" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-add"/></svg>記録を追加</button>
+    </div>
+    <div class="row filter" id="record-filter" aria-label="記録の絞り込み"></div>
+    <div id="record-list"></div>
+  </section>
+  <section id="overview" aria-labelledby="overview-title">
+    <div class="section-bar">
+      <h2 id="overview-title">次に確認すること</h2>
+      <button id="open-data" class="link">JSONを読み込む<svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </div>
+    <div class="queues" id="queues"></div>
+  </section>
+  <footer>
+    <svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>
+    <span>外部通信・自動保存なし。閉じると、書き出していない内容は消えます。</span>
+  </footer>
+</main>
+<dialog id="editor" aria-labelledby="edit-title"></dialog>
+<dialog id="data" aria-labelledby="data-title"></dialog>
+<dialog id="confirm" class="small-dialog" aria-labelledby="question"></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>@@SCRIPT@@</script>
+</body>
+</html>

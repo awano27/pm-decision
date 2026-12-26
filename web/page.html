@@ -43,18 +43,19 @@
       <button data-page="records">記録一覧 <span id="record-count" hidden></span></button>
     </nav>
     <div class="bar-end">
-      <span class="privacy"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>端末内のみ</span>
-      <button id="files" class="outline compact"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>保存・読込</button>
+      <button id="files" class="outline compact" aria-describedby="save-status"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg>保存・読込</button>
     </div>
   </div>
 </header>
 <main id="main" class="wrap" tabindex="-1">
+  <p id="save-status" role="status" hidden></p>
   <noscript>ブラウザでJavaScriptを有効にしてから、もう一度開いてください。</noscript>
   <section id="reply" class="page" aria-labelledby="reply-heading">
     <div class="hero">
       <div>
-        <h1 id="reply-heading">返信で<span class="underline">増えた約束</span>を見つける</h1>
-        <p>受け取った文章と返信案を比べて、日時や条件、言い切り方の変化を確認します。</p>
+        <h1 id="reply-heading">送る前に、<span class="underline">約束</span>を確認</h1>
+        <p>日時や条件の変更、見込みを確約に変えた箇所を見つけます。</p>
+        <span class="privacy"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>端末内のみ・自動保存なし・送信なし</span>
       </div>
       <svg class="illustration" viewBox="0 0 222 102" fill="none" aria-hidden="true">
         <g stroke-linejoin="round" stroke-linecap="round">
@@ -89,9 +90,10 @@
       </div>
       <div class="toolbar">
         <div class="row auxiliary">
-          <button id="sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>架空の例を試す</button>
+          <button id="sample" class="link"><svg class="ico" aria-hidden="true"><use href="#i-example"/></svg>例で試す</button>
+          <button id="own" class="link" hidden>自分の文に戻る</button>
           <button id="clear" class="quiet"><svg class="ico" aria-hidden="true"><use href="#i-erase"/></svg>消す</button>
-          <button id="undo" class="link" hidden>修正前に戻す</button>
+          <button id="undo" class="link" hidden>修正前と比較・復元</button>
         </div>
         <div class="row call">
           <button id="copy" class="outline" disabled><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>返信案をコピー</button>
@@ -99,6 +101,8 @@
         </div>
       </div>
       <div id="input-message" role="status"></div>
+      <div id="remaining" role="status"></div>
+      <div id="commitment" class="note" tabindex="-1" hidden></div>
     </div>
     <div id="result" hidden tabindex="-1"></div>
     <div class="under-editor">
@@ -172,6 +176,8 @@
   </footer>
 </main>
 <dialog id="editor" aria-labelledby="edit-title"></dialog>
+<dialog id="restore" aria-labelledby="restore-title"></dialog>
+<dialog id="promise" aria-labelledby="promise-title"></dialog>
 <dialog id="data" aria-labelledby="data-title"></dialog>
 <dialog id="confirm" class="small-dialog" aria-labelledby="question"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>

@@ -13,7 +13,7 @@
 
 指摘が要らない例は「期待する指摘　なし」とします。決定の見直しなら最初の 2 行に「過去の決定」「新しい情報」と書き、残りの 2 行に見直したい点と誤って扱ってほしくない点を書いてください。
 
-メンテナーは [返信の共通例](tests/fixtures/reply_checks.json) または [前提の共通例](tests/fixtures/premise_checks.json) に追加します。返信の `expect` と `forbid` は、対象 `target`、確実性 `certainty`、日時 `date`、担当 `owner`、条件 `condition`、完了 `completion`、新しい引き受け `promise` で指定します。曖昧なら `unknown` も指定します。前提は `matched` と、原文・新着の抜粋や影響の説明に必要な語句で確認します。
+メンテナーは [返信の共通例](tests/fixtures/reply_checks.json) または [前提の共通例](tests/fixtures/premise_checks.json) に追加します。返信の `expect` と `forbid` は、対象 `target`、確実性 `certainty`、日時 `date`、担当 `owner`、条件 `condition`、完了 `completion`、新しい引き受け `promise`、対応候補が複数ある場合の `ambiguous` で指定します。曖昧なら `unknown` も指定します。`evidence` は種類と変更前後の文字列、`corrected` は日時だけを直した一文、`offer` は連絡を引き受ける案の有無です。前提は `matched` と、原文・新着の抜粋や影響の説明に必要な語句で確認します。
 
 ## オフライン版を変更する
 
@@ -24,9 +24,12 @@ python tools/build_offline.py
 python tools/build_offline.py --check
 python -m unittest -v tests.test_offline tests.test_reply_check tests.test_premise_check
 python tools/verify_offline.py --screenshots out/offline-check
+python tools/verify_workday.py --screenshots out/workday-check
 ```
 
-Node.js がある場合は共通入力の Python・JavaScript 間の一致と記録の状態遷移も検証します。最後のコマンドには Python 版 Playwright と対応する Chromium が必要です。ブラウザでは架空の文をクリップボードへコピーします。外部サービスは不要です。画面キャプチャやログに実データを混ぜないでください。[受入条件と試行手順](docs/offline-acceptance.md)
+Node.js がある場合は共通入力の Python・JavaScript 間の一致、修正範囲、記録の状態遷移、書き出し範囲も検証します。最後の 2 コマンドには Python 版 Playwright と対応する Chromium が必要です。`--browser firefox` または `--browser webkit` でも実行できます。テストは配布用 HTML を直接開き、外部通信を遮断・監視します。WebKit のオフライン設定はローカルファイルまで遮断するため、リクエストの遮断だけを使います。
+
+コピーは既定でページ内のテスト用クリップボードを使います。OS のクリップボードを書き換えてよい使い捨て環境だけで `verify_offline.py --system-clipboard` を使ってください。`verify_workday.py` は日付を進めて別タブで再開します。UX 評価時の合成データが手元にある場合だけ、`--legacy-dir` に旧形式 3 ファイルの入ったフォルダを指定できます。業務データやレビュー用ファイルはリポジトリに含めません。[受入条件と試行手順](docs/offline-acceptance.md)
 
 ## 開発の流れ
 

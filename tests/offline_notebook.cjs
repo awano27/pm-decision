@@ -48,6 +48,119 @@ const task = {who:'自分', to:'営業', what:'確認後に回答', due:'', cond
   assert.equal(plan.length,2);
   assert.equal(plan[0].saved.text,'営業へ状況説明');
   assert.equal(plan[0].contact.state,'sent');
+  // Two different incoming messages can leave two open reviews of one decision.
+  // Emulate an older file with a single open review and no review-to-draft link.
+  const legacy = JSON.parse(book.dump([revisedContacts],[row.id],true));
+  for (const c of legacy.records[0].contacts) {
+    delete c.reviewKey;
+    if (c.to === 'サポート') delete c.thread;
+  }
+  const thursday = book.read(JSON.stringify(legacy))[0];
+  assert.equal(book.outreach(thursday,key)[0].saved.text,'営業へ状況説明');
+  const fridayReview = {key:another,news:'QA環境は金曜に延期されます',action:'checking',reason:'金曜分の回答待ち'};
+  const newPlans = book.outreach(thursday,another);
+  assert.equal(newPlans[0].saved,undefined);
+  assert.equal(newPlans[1].contact.text,'');
+  assert.ok(newPlans[1].separate);
+  const both = book.judge(thursday,fridayReview,today,new Map([[0,'金曜案B'],[1,'金曜支援案']]));
+  assert.equal(book.pending(both).length,2);
+  assert.equal(both.contacts.length,5);
+  assert.deepEqual(both.contacts[0],thursday.contacts[0]);
+  assert.equal(both.contacts[0].answer,'waiting');
+  assert.equal(both.history.at(-2).before.contacts[2].text,'営業へ状況説明');
+  assert.equal(book.outreach(both,key)[0].saved.text,'営業へ状況説明');
+  assert.equal(book.outreach(both,key)[1].contact.text,'下書きの修正');
+  assert.equal(book.outreach(both,another)[0].saved.text,'金曜案B');
+  assert.equal(book.outreach(both,another)[1].contact.text,'金曜支援案');
+  const selectedPair = new Set([book.draftKey(both,2),book.draftKey(both,3)]);
+  const exportedPair = book.dump([both],[row.id],{drafts:selectedPair});
+  const linked = book.read(exportedPair)[0];
+  assert.equal(book.outreach(linked,key)[0].saved.text,'営業へ状況説明');
+  assert.equal(book.outreach(linked,another)[0].saved.text,'金曜案B');
+  assert.equal(book.pending(linked).length,2);
+  for (const item of [news,fridayReview.news,'金曜支援案','下書きの修正',draft.text,sent.text]) {
+    assert.ok(!exportedPair.includes(item));
+    assert.ok(!book.markdown([linked]).includes(item));
+  }
+  const oneOnly = book.read(book.dump([both],[row.id],{drafts:new Set([book.draftKey(both,3)])}))[0];
+  assert.equal(book.outreach(oneOnly,key)[0].saved.text,'');
+  assert.equal(book.outreach(oneOnly,another)[0].saved.text,'金曜案B');
+  const reviseThursday = {key,news:'',action:'checking',progress:true,reason:'木曜の回答待ち'};
+  const revisedPair = book.judge(linked,reviseThursday,today,new Map([[0,'木曜案A2']]));
+  assert.equal(revisedPair.contacts.length,5);
+  assert.equal(book.outreach(revisedPair,key)[0].saved.text,'木曜案A2');
+  assert.equal(book.outreach(revisedPair,another)[0].saved.text,'金曜案B');
+  assert.equal(book.judge(revisedPair,reviseThursday,today,new Map([[0,'木曜案A2']])),revisedPair);
+  const revisedFriday = book.judge(revisedPair,{...fridayReview,news:'',progress:true},today,
+    new Map([[0,'金曜案B2'],[1,'金曜支援案2']]));
+  assert.equal(revisedFriday.contacts.length,5);
+  assert.equal(book.outreach(revisedFriday,key)[0].saved.text,'木曜案A2');
+  assert.equal(book.outreach(revisedFriday,another)[0].saved.text,'金曜案B2');
+  assert.equal(book.outreach(revisedFriday,another)[1].contact.text,'金曜支援案2');
+  const decided = book.judge(revisedFriday,{key,news:'',action:'kept',reason:'木曜の結論'},today,new Map([[0,'予定を維持します']]));
+  assert.equal(book.pending(decided).length,1);
+  assert.equal(book.outreach(decided,another)[0].saved.text,'金曜案B2');
+  assert.equal(book.outreach(decided,key)[0].saved.text,'予定を維持します');
+  const replacement = book.edit(decided,{...decided,content:'別の決定'},'replaced');
+  const fresh = book.read(book.dump([replacement],[row.id],true))[0];
+  assert.equal(book.outreach(fresh,another)[0].saved,undefined);
+  assert.ok(fresh.contacts.some(c=>c.text === '金曜案B2'));
+  const unlinkedLegacy = JSON.parse(JSON.stringify(legacy));
+  unlinkedLegacy.records[0].history.push({...fridayReview,at:new Date().toISOString()});
+  const ambiguous = book.read(JSON.stringify(unlinkedLegacy))[0];
+  assert.equal(book.outreach(ambiguous,key)[0].saved,undefined);
+  assert.equal(book.outreach(ambiguous,another)[0].saved,undefined);
+  assert.ok(ambiguous.contacts.some(c=>c.text === '営業へ状況説明'));
+  const badKey = JSON.parse(exportedPair);
+  badKey.records[0].contacts[2].reviewKey = 'unknown';
+  assert.throws(()=>book.read(JSON.stringify(badKey)));
+  badKey.records[0].contacts[2].reviewKey = await book.key(row,'まだ記録していない新着');
+  assert.throws(()=>book.read(JSON.stringify(badKey)));
+  // Continuing a review keeps the original judgement, delivery state and reason.
+  const hold = book.judge(row,{key,news,action:'checking',reason:'別環境の回答待ち'},today,
+    new Map([[0,'営業向けメモ　代替環境での実施可否を確認中です。']]));
+  const update = {key,news,action:'checking',progress:true,reason:'代替環境は確保済み。テスト要員の返答待ち'};
+  const note = '  営業向けの続報\n　テスト要員の回答待ちです。  \n';
+  const progress = book.judge(hold,update,today,new Map([[0,note]]));
+  assert.equal(book.pending(progress).length,1);
+  assert.equal(book.pending(progress)[0].reason,update.reason);
+  assert.equal(progress.history.at(-1).progress,true);
+  assert.equal(progress.history.at(-2).before.contacts[2].text,hold.contacts[2].text);
+  assert.equal(progress.history.at(-3).reason,'別環境の回答待ち');
+  assert.deepEqual(progress.contacts[0],hold.contacts[0]);
+  assert.equal(progress.contacts[2].text,note);
+  assert.equal(progress.contacts[2].state,'draft');
+  const same = book.judge(progress,update,today,new Map([[0,note]]));
+  assert.equal(same,progress);
+  assert.equal(book.judge(progress,{...update,reason:' '},today),progress);
+  assert.throws(()=>book.judge(row,update,today));
+  assert.throws(()=>book.judge(hold,update,tomorrow));
+  assert.throws(()=>book.judge(hold,{...update,action:'kept'},today));
+  const draftOnly = book.judge(progress,{...update,reason:''},today,new Map([[0,'ほかの文案']]));
+  assert.equal(book.pending(draftOnly)[0].reason,update.reason);
+  assert.equal(draftOnly.contacts[2].text,'ほかの文案');
+  const originalText = book.read(book.dump([progress],[row.id],true))[0];
+  assert.equal(originalText.contacts[2].text,note);
+  const simplified = book.read(book.dump([progress],[row.id],false))[0];
+  assert.equal(simplified.contacts[2].text,'');
+  assert.equal(book.pending(simplified)[0].reason,update.reason);
+  assert.equal(book.pending(simplified)[0].progress,true);
+  assert.equal(book.seen(simplified,await book.key(simplified,news)).action,'checking');
+  const freshReview = book.judge(simplified,{...update,progress:false,key:another,news:'別の新着'},today);
+  assert.equal(book.pending(freshReview).length,2);
+  const monitored = book.create({content:'勉強会の予定',tracked:true});
+  const reviewQueue = book.queues([monitored,freshReview],today)[0];
+  assert.equal(reviewQueue.length,2);
+  assert.equal(reviewQueue[0].row.id,freshReview.id);
+  for (const action of ['kept','postponed','unrelated']) {
+    const final = book.judge(originalText,{key,news,action,reason:'判断'},today);
+    assert.equal(book.pending(final).length,0);
+    assert.equal(book.seen(final,key).action,action);
+    assert.throws(()=>book.judge(final,update,today));
+    assert.equal(final.contacts[0].answer,'waiting');
+  }
+  assert.throws(()=>book.judge(hold,update,today,new Map([[0,'　 ']])));
+  assert.throws(()=>book.judge(hold,update,today,new Map([[0,'x'.repeat(20001)]])));
   const next = new Map();
   for (const {contact,index,saved} of plan) {
     const text = book.instructions(contact,'kept',restored,saved).text;

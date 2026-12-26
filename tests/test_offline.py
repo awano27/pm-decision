@@ -47,6 +47,14 @@ class OfflineTest(unittest.TestCase):
                                 stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for offline logic tests")
+    def test_revision_and_export_boundaries(self):
+        for script in ("offline_revisions.cjs", "offline_exports.cjs"):
+            with self.subTest(script=script):
+                result = subprocess.run(["node", "tests/" + script], cwd=ROOT, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

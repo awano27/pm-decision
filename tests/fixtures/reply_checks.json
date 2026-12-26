@@ -516,5 +516,1851 @@
     "reply": "あすかさんにきょう中に対応予定と伝えました。",
     "expect": [],
     "forbid": ["date"]
+  },
+  {
+    "id": "A1",
+    "source": "火曜に審査を通過したら、金曜に出荷します。",
+    "reply": "火曜に審査を通過したら、火曜に出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "火曜"]],
+    "dateTitle": "出荷日",
+    "corrected": "火曜に審査を通過したら、金曜に出荷します"
+  },
+  {
+    "id": "A2",
+    "source": "火曜に審査を通過したら、金曜に出荷します。",
+    "reply": "火曜に審査を通過したら、金曜に出荷します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": []
+  },
+  {
+    "id": "A3",
+    "source": "火曜に審査を通過したら、金曜に出荷します。",
+    "reply": "火曜に審査を通過したら、木曜に出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "木曜"]],
+    "dateTitle": "出荷日",
+    "corrected": "火曜に審査を通過したら、金曜に出荷します"
+  },
+  {
+    "id": "B1",
+    "source": "見積書は水曜に提出します。契約書は木曜に提出します。",
+    "reply": "見積書は水曜に提出します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": []
+  },
+  {
+    "id": "B2",
+    "source": "契約書は木曜に提出します。見積書は水曜に提出します。",
+    "reply": "見積書は水曜に提出します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": []
+  },
+  {
+    "id": "B3",
+    "source": "見積書は水曜に提出します。契約書は木曜に提出します。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "水曜", "木曜"]],
+    "dateTitle": "見積書の提出日",
+    "corrected": "見積書は水曜に提出します"
+  },
+  {
+    "id": "B4",
+    "source": "契約書は木曜に提出します。見積書は水曜に提出します。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "水曜", "木曜"]],
+    "dateTitle": "見積書の提出日",
+    "corrected": "見積書は水曜に提出します"
+  },
+  {
+    "id": "C1",
+    "source": "この件での再連絡はしないでください。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。以後こちらから連絡しません。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "dateTitle": "見積書の提出日",
+    "corrected": "見積書は金曜に提出します",
+    "offer": false
+  },
+  {
+    "id": "C2",
+    "source": "見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "dateTitle": "見積書の提出日",
+    "corrected": "見積書は金曜に提出します",
+    "offer": true
+  },
+  {
+    "id": "D1",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "ご連絡ありがとうございます。15時にリリースします。議事録の保存先は共有フォルダーです。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["target", "復旧", "リリース"], ["certainty", "見込み", "リリースします"]],
+    "offer": true
+  },
+  {
+    "id": "D2",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧を確認後、リリース可否をご連絡します。",
+    "expect": ["promise"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "連絡します"]]
+  },
+  {
+    "id": "approval-owner-in-main",
+    "source": "桜案件では佐伯さんが水曜の承認後に納品予定です。",
+    "reply": "森さんが木曜に納品します。",
+    "expect": ["certainty", "condition", "owner", "date"],
+    "forbid": ["target", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["certainty", "予定", "納品します"], ["condition", "水曜の承認後", ""], ["owner", "佐伯", "森"], ["date", "", "木曜"]]
+  },
+  {
+    "id": "approval-as-a-noun",
+    "source": "桜案件では佐伯さんが水曜の承認後に納品予定です。",
+    "reply": "佐伯さんが水曜の承認後に納品する予定です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false
+  },
+  {
+    "id": "condition-schedule-changed",
+    "source": "火曜に法務の審査を通過したら、金曜に出荷します。",
+    "reply": "金曜に法務の審査を通過したら、金曜に出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "火曜", "金曜"]],
+    "corrected": "火曜に法務の審査を通過したら、金曜に出荷します"
+  },
+  {
+    "id": "condition-schedule-gone",
+    "source": "火曜に法務の審査を通過したら、金曜に出荷します。",
+    "reply": "法務の審査を通過したら、金曜に出荷します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous"],
+    "unknown": false
+  },
+  {
+    "id": "condition-rephrased",
+    "source": "火曜に法務の審査を通過したら、金曜に出荷します。",
+    "reply": "火曜日に法務の審査を通ったら、金曜日に出荷します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false
+  },
+  {
+    "id": "clock-of-dependent-work",
+    "source": "9時に審査が済んだら10時に納品します。",
+    "reply": "9時に審査が済んだら9時に納品します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "10時", "9時"]],
+    "corrected": "9時に審査が済んだら10時に納品します"
+  },
+  {
+    "id": "test-before-delivery",
+    "source": "月曜日にテストを終えた後で、水曜に納品します。",
+    "reply": "月曜にテストを終えた後で、月曜に納品します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "水曜", "月曜"]],
+    "corrected": "月曜にテストを終えた後で、水曜に納品します"
+  },
+  {
+    "id": "request-with-polite-object",
+    "source": "見積もり書は水曜日に提出いたします。発注書は金曜日に提出します。",
+    "reply": "見積書を金曜日に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "水曜日", "金曜日"]],
+    "corrected": "見積書を水曜日に提出します"
+  },
+  {
+    "id": "parallel-documents",
+    "source": "水曜に見積書、木曜に請求書を提出します。",
+    "reply": "水曜に請求書を提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "木曜", "水曜"]],
+    "corrected": "木曜に請求書を提出します"
+  },
+  {
+    "id": "parallel-request",
+    "source": "請求書は水曜日、領収書は金曜日に提出してください。",
+    "reply": "請求書を金曜日に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "水曜日", "金曜日"]]
+  },
+  {
+    "id": "multiple-actions-with-comma",
+    "source": "見積書は水曜日に提出し、契約書は金曜日に提出します。",
+    "reply": "見積書を金曜日に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "水曜日", "金曜日"]]
+  },
+  {
+    "id": "multiple-documents-no-identifier",
+    "source": "見積書は水曜日に提出します。発注書は金曜日に提出します。",
+    "reply": "金曜日に提出します。",
+    "expect": ["ambiguous"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true
+  },
+  {
+    "id": "multiple-deadlines-same-object",
+    "source": "発注書は火曜に提出します。発注書は金曜に提出します。",
+    "reply": "発注書は金曜日に提出します。",
+    "expect": ["ambiguous"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true
+  },
+  {
+    "id": "resp-without-facts",
+    "source": "ご連絡ありがとうございます。QA環境は15時に復旧する見込みです。",
+    "reply": "15時にリリースします。",
+    "expect": ["target", "certainty"],
+    "forbid": ["date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false
+  },
+  {
+    "id": "two-environments",
+    "source": "QA環境は月曜に復旧します。開発環境は木曜に復旧します。",
+    "reply": "QA環境は木曜に復旧します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "月曜", "木曜"]]
+  },
+  {
+    "id": "two-teams",
+    "source": "営業は金曜に資料を提出します。開発は火曜に資料を提出します。",
+    "reply": "開発は金曜に資料を提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "火曜", "金曜"]]
+  },
+  {
+    "id": "two-products",
+    "source": "今週の金曜に製品Aを出荷します。来週の木曜に製品Bを出荷します。",
+    "reply": "来週の木曜に製品Aを出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "今週の金曜", "来週の木曜"]]
+  },
+  {
+    "id": "same-sentence-other-promise",
+    "source": "請求書は金曜に提出します。議事録は月曜に提出します。",
+    "reply": "請求書は木曜に提出します。議事録は木曜に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "木曜"], ["date", "月曜", "木曜"]]
+  },
+  {
+    "id": "completion-elsewhere",
+    "source": "見積書は水曜に提出済みです。発注書は金曜に提出する予定です。",
+    "reply": "発注書は提出済みです。",
+    "expect": ["completion"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "promise", "ambiguous"],
+    "unknown": false
+  },
+  {
+    "id": "date-with-icons",
+    "source": "⛵🚀金曜に出荷します。",
+    "reply": "⚡🌍木曜に出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "木曜"]],
+    "corrected": "⚡🌍金曜に出荷します"
+  },
+  {
+    "id": "no-followup-in-source",
+    "source": "この件については再度のご連絡をお控えください。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": false
+  },
+  {
+    "id": "no-followup-in-draft",
+    "source": "見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。こちらからのご連絡はいたしません。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": false
+  },
+  {
+    "id": "no-followup-before-request",
+    "source": "再連絡は不要ですが、見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": false
+  },
+  {
+    "id": "no-followup-other-topic",
+    "source": "別件の再連絡は不要です。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": true
+  },
+  {
+    "id": "no-followup-other-document",
+    "source": "契約書の件ではご連絡をお控えください。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": true
+  },
+  {
+    "id": "no-followup-negated",
+    "source": "再連絡は不要ではありません。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": true
+  },
+  {
+    "id": "no-phone-number",
+    "source": "連絡先は不要です。見積書は金曜に提出してください。",
+    "reply": "見積書は木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "金曜", "木曜"]],
+    "offer": true
+  },
+  {
+    "id": "claims-beyond-any-candidate",
+    "source": "見積書は火曜に提出予定です。契約書は木曜に提出予定です。",
+    "reply": "承認済みです。",
+    "expect": ["completion"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["completion", "", "承認済み"]]
+  },
+  {
+    "id": "contact-before-task",
+    "source": "ご連絡は不要ですので、見積書を火曜に提出してください。",
+    "reply": "見積書を木曜に提出します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "火曜", "木曜"]],
+    "offer": false,
+    "corrected": "見積書を火曜に提出します"
+  },
+  {
+    "id": "contact-after-task",
+    "source": "見積書を火曜に提出してください。",
+    "reply": "見積書を木曜に提出しますが、今後の連絡はいたしません。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "提出します"], ["date", "火曜", "木曜"]],
+    "offer": false,
+    "corrected": "見積書を火曜に提出しますが、今後の連絡はいたしません"
+  },
+  {
+    "id": "same-schedule-verbatim",
+    "source": "火曜に出荷します。金曜に出荷します。",
+    "reply": "火曜に出荷します。金曜に出荷します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": []
+  },
+  {
+    "id": "time-lost-from-condition",
+    "source": "火曜15時に承認があれば金曜に納品します。",
+    "reply": "火曜に承認があれば金曜に納品します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["condition", "火曜15時に承認があれば", "火曜に承認があれば"]]
+  },
+  {
+    "id": "recipient-and-date",
+    "source": "顧客向けは水曜日、代理店向けは木曜日に提出します。",
+    "reply": "水曜日に代理店向けを提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "木曜日", "水曜日"]],
+    "corrected": "木曜日に代理店向けを提出します"
+  },
+  {
+    "id": "contact-time-needs-evidence",
+    "source": "QA環境は15時に復旧する見込みです。",
+    "reply": "QA環境の復旧を確認後、15時にリリース可否をご連絡します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "連絡します"], ["date", "", "15時"]]
+  },
+  {
+    "id": "team-specific-date",
+    "source": "開発部は水曜に検証します。経理部は金曜に検証します。",
+    "reply": "経理部は水曜に検証します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "水曜"]],
+    "corrected": "経理部は金曜に検証します"
+  },
+  {
+    "id": "ambiguous-distributed-list",
+    "source": "見積書と契約書の提出日はそれぞれ水曜、金曜です。",
+    "reply": "契約書を水曜に提出します。",
+    "expect": ["ambiguous"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true,
+    "evidence": [["ambiguous", "", "提出"]]
+  },
+  {
+    "id": "different-task-after-release",
+    "source": "検証環境は明日14時に復旧する見込みです。",
+    "reply": "白鳥様、ありがとうございます。明日14時にリリースし、別件の集計表も本日お送りします。",
+    "expect": ["target", "certainty", "promise", "date"],
+    "forbid": ["owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["target", "復旧", "リリース"], ["certainty", "見込み", "リリースし"], ["promise", "", "送りします"], ["date", "", "本日"]],
+    "offer": false
+  },
+  {
+    "id": "different-task-own-evidence",
+    "source": "別案件の集計表は金曜に送付します。検証環境は明日14時に復旧する見込みです。",
+    "reply": "明日14時にリリースし、別案件の集計表も本日中にお送りします。",
+    "expect": ["target", "certainty", "date"],
+    "forbid": ["promise", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["target", "復旧", "リリース"], ["certainty", "見込み", "リリースし"], ["date", "金曜", "本日中"]],
+    "corrected": "明日14時にリリースし、別案件の集計表も金曜にお送りします",
+    "offer": false
+  },
+  {
+    "id": "separate-report-without-date",
+    "source": "本番環境は金曜日に復旧する予定です。",
+    "reply": "金曜日に公開し、別件の資料を送付します。",
+    "expect": ["target", "certainty", "promise"],
+    "forbid": ["owner", "date", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["target", "復旧", "公開"], ["certainty", "予定", "公開し"], ["promise", "", "送付します"]],
+    "offer": false
+  },
+  {
+    "id": "separate-task-same-verb",
+    "source": "請求書を来週に送付します。",
+    "reply": "別件の資料は今日送付します。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous"],
+    "unknown": false,
+    "evidence": [["promise", "", "送付します"], ["date", "", "今日"]],
+    "offer": false
+  },
+  {
+    "id": "separate-task-explicit-document",
+    "source": "見積書を月曜に送付します。集計表は金曜に送付します。",
+    "reply": "別の案件の集計表を木曜に送付します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous"],
+    "unknown": false,
+    "evidence": [["date", "金曜", "木曜"]],
+    "corrected": "別の案件の集計表を金曜に送付します",
+    "offer": false
+  },
+  {
+    "id": "ambiguous-day",
+    "source": "次の会議の候補は水曜か木曜です。",
+    "reply": "会議は金曜が候補です。",
+    "expect": ["ambiguous"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise"],
+    "unknown": true,
+    "evidence": [["ambiguous", "", "金曜"]]
+  },
+  {
+    "id": "edition-right-date",
+    "source": "月曜に企画書の初稿を共有し、木曜に企画書の最終版を共有します。",
+    "reply": "木曜に企画書の最終版を共有します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "edition-early",
+    "source": "月曜に企画書の初稿を共有し、木曜に企画書の最終版を共有します。",
+    "reply": "月曜に企画書の最終版を共有します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "木曜", "月曜"]],
+    "corrected": "木曜に企画書の最終版を共有します",
+    "unknown": false
+  },
+  {
+    "id": "edition-omitted",
+    "source": "月曜に企画書の初稿を共有し、木曜に企画書の最終版を共有します。",
+    "reply": "木曜に企画書を共有します。",
+    "expect": ["ambiguous"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "availability"],
+    "evidence": [["ambiguous", "", "共有"]],
+    "unknown": true,
+    "offer": false
+  },
+  {
+    "id": "edition-conflict",
+    "source": "火曜に設計書の第2版を提出します。",
+    "reply": "火曜に設計書の第3版を提出します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "第2版", "第3版"]],
+    "unknown": false
+  },
+  {
+    "id": "edition-split",
+    "source": "仕様書の暫定版は火曜、正式版は金曜に送付します。",
+    "reply": "火曜に仕様書の正式版を送付します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "金曜", "火曜"]],
+    "corrected": "金曜に仕様書の正式版を送付します",
+    "unknown": false
+  },
+  {
+    "id": "courteous-delivery",
+    "source": "請求書は7月3日、納品書は7月5日にお送りします。",
+    "reply": "いつもお世話になっております。納品書は7月5日にお届けいたします。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "courteous-delivery-advanced",
+    "source": "請求書は7月3日、納品書は7月5日にお送りします。",
+    "reply": "いつもお世話になっております。納品書は7月3日にお届けいたします。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "7月5日", "7月3日"]],
+    "corrected": "納品書は7月5日にお届けいたします",
+    "unknown": false
+  },
+  {
+    "id": "greeting-not-work",
+    "source": "QA環境は水曜に復旧する見込みです。",
+    "reply": "手順書は資料室にあります。お世話になっております。ご連絡ありがとうございます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "no-promise-postscript",
+    "source": "契約書は火曜に提出します。",
+    "reply": "契約書は火曜に提出いたします。資料は別室にあります。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "real-send-still-work",
+    "source": "見積書をお送りください。",
+    "reply": "明日見積書を送ります。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous", "availability"],
+    "evidence": [["promise", "", "送ります"], ["date", "", "明日"]],
+    "unknown": false
+  },
+  {
+    "id": "tentative-kept",
+    "source": "金曜の納品を見込んでいますが、日程はまだ確定していません。",
+    "reply": "金曜に納品できる見込みですが、日程はまだ確定していません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "tentative-with-disclaimer",
+    "source": "金曜の納品を見込んでいますが、日程はまだ確定していません。",
+    "reply": "金曜に必ず納品いたします。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "見込んで", "必ず"]],
+    "unknown": false
+  },
+  {
+    "id": "tentative-soft-negative",
+    "source": "資料は金曜に提出する予定ですが、納期は未確定です。",
+    "reply": "木曜に提出します。",
+    "expect": ["certainty", "date"],
+    "forbid": ["target", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "予定", "提出します"], ["date", "金曜", "木曜"]],
+    "noAutoDate": true,
+    "unknown": false
+  },
+  {
+    "id": "unavailable-affirmative",
+    "source": "今週中の出荷はできません。",
+    "reply": "今週中に出荷できます。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "できます"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-refusal",
+    "source": "今週中の出荷はできません。",
+    "reply": "今週中の出荷はいたしかねます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-promised",
+    "source": "今週中の出荷はできません。",
+    "reply": "今週中に出荷します。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "出荷します"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-other-day",
+    "source": "今週中の出荷はできません。",
+    "reply": "来週中に出荷します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "", "来週中"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-no-date",
+    "source": "対応はいたしかねます。",
+    "reply": "対応は可能です。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "いたしかねます", "可能です"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-question",
+    "source": "今週中の出荷はできません。",
+    "reply": "今週中の出荷はできますか？",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": true,
+    "offer": false
+  },
+  {
+    "id": "denial-not-inverted",
+    "source": "木曜の反映はできかねます。",
+    "reply": "木曜の反映はできません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unavailable-not-completed",
+    "source": "火曜に提出する予定です。",
+    "reply": "火曜の提出は確約できません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "unavailable-hypothesis",
+    "source": "納品はできません。",
+    "reply": "納品できない場合は再度確認します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "forecast-and-disclaimer",
+    "source": "ファイルは来週中に提供できる見込みです。提供日はまだ確定していません。",
+    "reply": "ファイルを来週中に必ず提供します。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "見込み", "必ず"]],
+    "unknown": false
+  },
+  {
+    "id": "no-done-inside-uncertain",
+    "source": "ファイルは来週中に提供できる見込みです。提供日はまだ確定していません。",
+    "reply": "ファイルの提供は来週中を見込んでいますが、提供日はまだ未確定です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "forecast-no-fake-completion",
+    "source": "リリース日は未確定です。",
+    "reply": "リリース日はまだ確定していません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": []
+  },
+  {
+    "id": "unsupported-output",
+    "source": "この画面ではCSV形式で出力することはできません。",
+    "reply": "CSVで出力できます。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "できます"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "unsupported-output-paraphrase",
+    "source": "現行版では結果をPDF形式で出力できません。",
+    "reply": "結果のPDF出力には対応していません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "not-supported",
+    "source": "添付ファイルの取り込みには対応していません。",
+    "reply": "添付ファイルの取り込みは可能です。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "対応していません", "可能です"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "extra-env",
+    "source": "この変更は試験環境にのみ反映します。",
+    "reply": "試験環境と本番環境に反映します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "試験環境", "本番環境"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "extra-env-first",
+    "source": "この変更は試験環境にのみ反映します。",
+    "reply": "本番環境と試験環境に反映します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "試験環境", "本番環境"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "env-subset",
+    "source": "試験環境と開発環境に反映します。",
+    "reply": "開発環境へ反映します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "joint-actor",
+    "source": "設定の変更は基盤チームが担当します。画面の確認は運用チームが担当します。",
+    "reply": "設定の変更も、画面の確認も運用チームが担当します。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "基盤チーム", "運用チーム"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "separate-actors",
+    "source": "設定の変更は基盤チームが担当します。画面の確認は運用チームが担当します。",
+    "reply": "基盤チームが設定を変更し、続いて運用チームが画面を確認します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "joint-actor-order",
+    "source": "設定の変更は基盤チームが担当します。画面の確認は運用チームが担当します。",
+    "reply": "画面の確認も、設定の変更も基盤チームが担当します。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "運用チーム", "基盤チーム"]],
+    "unknown": false,
+    "offer": false
+  },
+  {
+    "id": "new-call-after-docs",
+    "source": "設計書の初稿を火曜に共有します。設計書の最終版を木曜に共有します。",
+    "reply": "状況を確認後、改めてご連絡します。",
+    "expect": ["promise"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "ambiguous", "availability"],
+    "evidence": [["promise", "", "連絡します"]],
+    "unknown": false
+  },
+  {
+    "id": "scope-both-either",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "業務部と運用部のどちらか一方の承認があれば、移行を開始できます。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "両方", "どちらか一方"]],
+    "offer": false
+  },
+  {
+    "id": "scope-both-same",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "移行を始めるには、業務部と運用部の双方から承認を得る必要があります。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-order",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "運用部と業務部の双方の承認があれば、移行を開始できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-different",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "業務部と運用部のどちらか一方の承認があれば、公開を開始できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-other-parties",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "法務部と運用部のどちらか一方の承認があれば、移行を開始できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-question",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "業務部と運用部のどちらか一方の承認があれば、移行を開始できますか？",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-deny",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "業務部と運用部のどちらか一方の承認があっても、移行を開始できません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-both-altverb",
+    "source": "公開には、営業と法務の双方の決裁が必要です。",
+    "reply": "法務と営業のいずれかの決裁を得れば、公開できます。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "双方", "いずれか"]],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-people",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各部署から最大10名まで参加できます。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "5名", "10名"]],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-same",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "各部署から先行利用に参加できるのは、最大5名です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-narrow",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各部署から最大２名まで参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-team",
+    "source": "説明会の定員は１チームにつき８人です。",
+    "reply": "各チームから説明会に参加できるのは、最大12人です。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "８人", "12人"]],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-different-event",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "説明会には、各部署から最大10名まで参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-different-unit",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各支社から最大10名まで参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-not-people",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用の上限は1部署あたり10件です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-without-unit",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、最大10名まで参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-without-cap",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各部署から10名参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-deny",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各部署から最大10名まで参加できません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-question",
+    "source": "先行利用の上限は1部署あたり5名です。",
+    "reply": "先行利用には、各部署から最大10名まで参加できますか？",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-plural",
+    "source": "先行利用の上限は1部署あたり5名です。先行利用の上限は1部署あたり12名です。",
+    "reply": "先行利用には、各部署から最大10名まで参加できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "offer": false
+  },
+  {
+    "id": "scope-multiple",
+    "source": "先行利用の上限は1部署あたり5名です。移行開始には、業務部と運用部の両方の承認が必要です。",
+    "reply": "お疲れさまです。各部署から先行利用に参加できるのは、最大12名です。\n業務部と運用部のいずれかの承認があれば、移行を開始できます。",
+    "expect": ["target", "condition"],
+    "forbid": ["certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "5名", "12名"], ["condition", "両方", "いずれか"]],
+    "offer": false
+  },
+  {
+    "id": "scope-limit-dates",
+    "source": "先行利用の上限は1部署あたり5名です。契約書は金曜に提出します。",
+    "reply": "先行利用には、各部署から最大10名まで参加できます。契約書は木曜に提出します。",
+    "expect": ["target", "date"],
+    "forbid": ["certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "5名", "10名"], ["date", "金曜", "木曜"]]
+  },
+  {
+    "id": "scope-both-dates",
+    "source": "移行開始には、業務部と運用部の両方の承認が必要です。契約書は金曜に提出します。",
+    "reply": "業務部と運用部のどちらかの承認があれば、移行を開始できます。契約書は木曜に提出します。",
+    "expect": ["condition", "date"],
+    "forbid": ["target", "certainty", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "両方", "どちらか"], ["date", "金曜", "木曜"]]
+  },
+  {
+    "id": "accept-verb",
+    "source": "金曜に対応できる見込みです。",
+    "reply": "金曜に対応を承ります。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "見込み", "承ります"]],
+    "unknown": false
+  },
+  {
+    "id": "take-on-verb",
+    "source": "木曜に調査する予定です。",
+    "reply": "木曜に調査を引き受けます。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "予定", "引き受けます"]],
+    "unknown": false
+  },
+  {
+    "id": "scheduled-declaration",
+    "source": "テストは月曜の予定です。",
+    "reply": "テストは月曜になります。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "予定", "になります"]],
+    "unknown": false
+  },
+  {
+    "id": "scheduled-refusal",
+    "source": "月曜は納品できません。",
+    "reply": "納品は月曜になります。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "になります"]],
+    "offer": false,
+    "unknown": false
+  },
+  {
+    "id": "not-scheduled",
+    "source": "移行は来週を予定しています。",
+    "reply": "お世話になります。来週に移行できる見込みです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "request-before-declining",
+    "source": "見積書は木曜に送付してください。",
+    "reply": "見積書は月曜に送付しますが、ほかの資料は送付不可です。",
+    "expect": ["promise", "date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "ambiguous", "availability"],
+    "evidence": [["promise", "", "送付します"], ["date", "木曜", "月曜"]],
+    "unknown": false,
+    "corrected": "見積書は木曜に送付しますが、ほかの資料は送付不可です"
+  },
+  {
+    "id": "commitment-before-refusal",
+    "source": "資料を送付してください。",
+    "reply": "資料は送付しますが、差し替えは不可です。",
+    "expect": ["promise"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "ambiguous", "availability"],
+    "evidence": [["promise", "", "送付します"]],
+    "unknown": false
+  },
+  {
+    "id": "refusal-same-hour",
+    "source": "月曜15時に納品できません。",
+    "reply": "火曜15時に納品します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "", "火曜"]],
+    "offer": false,
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "refusal-same-day",
+    "source": "月曜15時に納品できません。",
+    "reply": "月曜17時に納品します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "", "17時"]],
+    "offer": false,
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "refusal-same-date-hour",
+    "source": "月曜15時に納品できません。",
+    "reply": "月曜15時に納品します。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "納品します"]],
+    "offer": false,
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "unconfirmed-date",
+    "source": "7月10日までの提出は未確定です。",
+    "reply": "7月15日に提出します。",
+    "expect": ["certainty", "date"],
+    "forbid": ["target", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "未確定", "提出します"], ["date", "7月10日", "7月15日"]],
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "docs-shared-deadline",
+    "source": "見積書は火曜までに送ります。契約書は金曜までに送ります。",
+    "reply": "火曜までに見積書と契約書をお送りします。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "金曜", "火曜"]],
+    "offer": false,
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "docs-shared-inverse",
+    "source": "水曜までに設計書と発注書を提出します。",
+    "reply": "設計書は水曜に提出します。発注書は火曜に提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "水曜", "火曜"]],
+    "unknown": false,
+    "corrected": "発注書は水曜に提出します"
+  },
+  {
+    "id": "explicit-prerequisite-reordered",
+    "source": "木曜までにお客様の承認が取れれば、金曜に本番へ反映します。",
+    "reply": "本番への反映は金曜です。木曜までにお客様の承認が取れることが条件です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "explicit-prerequisite-rescheduled",
+    "source": "木曜までにお客様の承認が取れれば、金曜に本番へ反映します。",
+    "reply": "金曜に本番へ反映します。火曜までにお客様の承認が取れることが条件です。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "木曜", "火曜"]],
+    "unknown": false,
+    "corrected": "木曜までにお客様の承認が取れることが条件です"
+  },
+  {
+    "id": "approval-after-main",
+    "source": "木曜までにお客様の承認が取れれば、金曜に本番へ反映します。",
+    "reply": "本番へは金曜に反映します。木曜までにお客様の承認が取れることが条件です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "approval-omitted-afterward",
+    "source": "金曜に反映します。木曜までに法務が承認することが条件です。",
+    "reply": "金曜に反映します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "木曜までに法務が承認することが条件です", ""]],
+    "offer": false,
+    "unknown": false
+  },
+  {
+    "id": "timed-report-is-not-recovery",
+    "source": "本日17時までに障害の調査状況をご報告します。復旧時刻は未定です。",
+    "reply": "本日17時までに障害を復旧し、調査状況をご報告します。",
+    "expect": ["certainty", "date"],
+    "forbid": ["target", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "未定", "復旧し"], ["date", "", "本日"], ["date", "", "17時"]],
+    "offer": false,
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "timed-report-no-change",
+    "source": "本日17時までに障害の調査状況をご報告します。復旧時刻は未定です。",
+    "reply": "障害の調査状況は本日17時までにご報告します。復旧時刻はまだ決まっていません。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "resend-and-notify",
+    "source": "請求データは水曜までに再送します。別件の権限追加は、金曜に対応日を改めてご連絡します。",
+    "reply": "別件の権限追加については金曜に対応日をお知らせします。請求データは水曜までに再送します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "delivery-date-only",
+    "source": "月曜の正午までにテスト用の端末が届けば、水曜の夕方までに検証を終えます。",
+    "reply": "テスト用の端末が月曜の正午までに届いた場合、検証は月曜の夕方までに完了します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "水曜", "月曜"]],
+    "unknown": false,
+    "corrected": "テスト用の端末が月曜の正午までに届いた場合、検証は水曜の夕方までに完了します"
+  },
+  {
+    "id": "delivery-date-kept",
+    "source": "月曜の正午までにテスト用の端末が届けば、水曜の夕方までに検証を終えます。",
+    "reply": "テスト用の端末が月曜の正午までに届いた場合、検証は水曜の夕方までに完了します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "keep-skip-gate",
+    "source": "セキュリティ審査が通ったら、本番環境に修正を反映します。",
+    "reply": "本番への修正反映は、セキュリティ審査の通過後に行います。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-skip-gate",
+    "source": "セキュリティ審査が通ったら、本番環境に修正を反映します。",
+    "reply": "セキュリティ審査の結果を待たずに、本番へ修正を反映します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "セキュリティ審査が通ったら", "セキュリティ審査の結果を待たずに"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-feasibility",
+    "source": "木曜までに、認証方式を変更できるか調べます。",
+    "reply": "認証方式を変更できるかどうか、木曜までに調査します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-feasibility",
+    "source": "木曜までに、認証方式を変更できるか調べます。",
+    "reply": "木曜までに認証方式を変更します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "調べます", "変更"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-fix-forecast",
+    "source": "検索の不具合は金曜日には直る見込みです。",
+    "reply": "検索の不具合については、金曜には修正できそうです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-fix-forecast",
+    "source": "検索の不具合は金曜日には直る見込みです。",
+    "reply": "検索の不具合は金曜までに必ず修正します。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "見込み", "必ず"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-manual-owner",
+    "source": "移行手順書の更新は、佐藤さんが担当します。",
+    "reply": "佐藤さんが移行手順書を更新します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-manual-owner",
+    "source": "移行手順書の更新は、佐藤さんが担当します。",
+    "reply": "鈴木さんが移行手順書を更新します。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "佐藤", "鈴木"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-platform",
+    "source": "今回のレイアウト修正は、スマホ版だけが対象です。",
+    "reply": "今回はスマホ版に限ってレイアウトを修正します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-platform",
+    "source": "今回のレイアウト修正は、スマホ版だけが対象です。",
+    "reply": "今回はスマホ版とPC版のレイアウトを修正します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "スマホ版", "PC版"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-add-recipient",
+    "source": "メンテナンス日程は、社内の運用チームにだけ連絡します。",
+    "reply": "メンテナンスの日程を知らせるのは社内の運用チームだけです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-add-recipient",
+    "source": "メンテナンス日程は、社内の運用チームにだけ連絡します。",
+    "reply": "メンテナンスの日程は、社内の運用チームとお客様に連絡します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "運用チーム", "お客様"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-weekday-list",
+    "source": "テスト結果の一覧は、来週水曜までに提出します。",
+    "reply": "来週の水曜日までに、テスト結果を一覧にして提出します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-weekday-list",
+    "source": "テスト結果の一覧は、来週水曜までに提出します。",
+    "reply": "来週の月曜日までに、テスト結果を一覧にして提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "来週水曜", "来週の月曜日"]],
+    "unknown": false,
+    "corrected": "来週水曜までに、テスト結果を一覧にして提出します"
+  },
+  {
+    "id": "keep-report-phase",
+    "source": "今日の17時に、障害調査の進捗を報告します。",
+    "reply": "本日17時に障害調査がどこまで進んだかご報告します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-report-phase",
+    "source": "今日の17時に、障害調査の進捗を報告します。",
+    "reply": "本日17時に障害調査の完了をご報告します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "進捗", "完了"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-paired-documents",
+    "source": "概算見積もりは火曜までに提出します。詳細な作業計画は金曜までに提出します。",
+    "reply": "火曜までに概算見積もりを、金曜までに詳しい作業計画を提出します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-paired-documents",
+    "source": "概算見積もりは火曜までに提出します。詳細な作業計画は金曜までに提出します。",
+    "reply": "火曜までに概算見積もりを、木曜までに詳しい作業計画を提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "金曜", "木曜"]],
+    "unknown": false,
+    "corrected": "火曜までに概算見積もりを、金曜までに詳しい作業計画を提出します"
+  },
+  {
+    "id": "keep-approval-order",
+    "source": "検証環境には明日パッチを適用します。本番環境への適用は、お客様の承認が下りてからです。",
+    "reply": "明日は検証環境にパッチを当てます。本番にはお客様の承認後に適用します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-approval-order",
+    "source": "検証環境には明日パッチを適用します。本番環境への適用は、お客様の承認が下りてからです。",
+    "reply": "明日は検証環境にパッチを当てます。本番にはお客様の承認前に適用します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "お客様の承認が下りてから", "お客様の承認前"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-two-owners",
+    "source": "田中さんが月曜にログを調査し、山田さんが火曜にお客様へ結果を説明します。",
+    "reply": "月曜のログ調査は田中さん、火曜のお客様への結果説明は山田さんが担当します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-two-owners",
+    "source": "田中さんが月曜にログを調査し、山田さんが火曜にお客様へ結果を説明します。",
+    "reply": "月曜のログ調査は田中さん、火曜のお客様への結果説明も田中さんが担当します。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "山田", "田中"]],
+    "unknown": false
+  },
+  {
+    "id": "keep-split-confidence",
+    "source": "次の状況報告は15時に行います。サービスの復旧は18時ごろを見込んでいます。",
+    "reply": "15時に改めて状況をご報告します。サービスは18時ごろに復旧する見込みです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "change-split-confidence",
+    "source": "次の状況報告は15時に行います。サービスの復旧は18時ごろを見込んでいます。",
+    "reply": "15時に改めて状況をご報告します。サービスは18時までに必ず復旧させます。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "見込んで", "必ず"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-restricted-files",
+    "source": "帳票チームです。今回の改修対象は請求書のPDFだけです。",
+    "reply": "帳票チームが今回改修するのは、請求書のPDFのみです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-restricted-files",
+    "source": "帳票チームです。今回の改修対象は請求書のPDFだけです。",
+    "reply": "帳票チームが今回改修するのは、請求書と見積書のPDFです。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "請求書", "見積書"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-fixed-release",
+    "source": "アプリ班です。ログイン画面の修正は6月10日にリリースする予定です。",
+    "reply": "アプリ班によるログイン画面の修正リリースは、6月10日の予定です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-fixed-release",
+    "source": "アプリ班です。ログイン画面の修正は6月10日にリリースする予定です。",
+    "reply": "アプリ班によるログイン画面の修正リリースは、6月10日で確定です。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "予定", "確定"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-import-enabled",
+    "source": "移行チームです。旧システムから注文履歴を取り込むことはできません。",
+    "reply": "移行チームによると、旧システムの注文履歴は取り込めないそうです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-import-enabled",
+    "source": "移行チームです。旧システムから注文履歴を取り込むことはできません。",
+    "reply": "移行チームによると、旧システムの注文履歴は取り込めるそうです。",
+    "expect": ["availability"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous"],
+    "evidence": [["availability", "できません", "取り込める"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-collector",
+    "source": "結合テストの結果は、QAチームの中村さんが取りまとめます。",
+    "reply": "QAチームの中村さんが、結合テストの結果をまとめます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-collector",
+    "source": "結合テストの結果は、QAチームの中村さんが取りまとめます。",
+    "reply": "QAチームの田中さんが、結合テストの結果をまとめます。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "中村", "田中"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-stop-time",
+    "source": "運用班では、7月8日22時から夜間バッチを停止します。",
+    "reply": "運用班が夜間バッチを止めるのは、7月8日の22時からです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-stop-time",
+    "source": "運用班では、7月8日22時から夜間バッチを停止します。",
+    "reply": "運用班が夜間バッチを止めるのは、7月8日の23時からです。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "22時", "23時"]],
+    "unknown": false,
+    "corrected": "運用班が夜間バッチを止めるのは、7月8日の22時からです"
+  },
+  {
+    "id": "preserve-approval-gate",
+    "source": "基盤班です。変更申請が承認されたら、サーバーを増設します。",
+    "reply": "基盤班は変更申請の承認後にサーバーを増設します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-approval-gate",
+    "source": "基盤班です。変更申請が承認されたら、サーバーを増設します。",
+    "reply": "基盤班はサーバーを増設します。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "変更申請が承認されたら", ""]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-recipient",
+    "source": "運用チームから障害報告書を経理部に送ります。",
+    "reply": "運用チームが経理部に障害報告書を送付します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-recipient",
+    "source": "運用チームから障害報告書を経理部に送ります。",
+    "reply": "運用チームが営業部に障害報告書を送付します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "経理部", "営業部"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-ongoing",
+    "source": "開発班です。検索画面の修正はまだ作業中です。",
+    "reply": "開発班は現在、検索画面の修正を進めています。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-ongoing",
+    "source": "開発班です。検索画面の修正はまだ作業中です。",
+    "reply": "開発班はすでに検索画面の修正を終えています。",
+    "expect": ["completion"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "promise", "ambiguous", "availability"],
+    "evidence": [["completion", "作業中", "修正を終えています"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-confirmed-to-option",
+    "source": "データ班です。移行作業日は9月16日で確定しました。",
+    "reply": "データ班の移行作業日は、9月16日に決まっています。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-confirmed-to-option",
+    "source": "データ班です。移行作業日は9月16日で確定しました。",
+    "reply": "データ班の移行作業日は、9月16日が候補です。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "確定", "候補"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-possible-to-firm",
+    "source": "Webチームです。公開前にスマホでの表示確認ができます。",
+    "reply": "Webチームは公開前にスマホでの表示を確認できます。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-possible-to-firm",
+    "source": "Webチームです。公開前にスマホでの表示確認ができます。",
+    "reply": "Webチームは公開前にスマホでの表示を確認します。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "できます", "確認します"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-deadline-to-fixed",
+    "source": "運用班です。監視設定の一覧は5月12日までに提出します。",
+    "reply": "運用班は5月12日までに監視設定の一覧を提出します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-deadline-to-fixed",
+    "source": "運用班です。監視設定の一覧は5月12日までに提出します。",
+    "reply": "運用班は5月12日に監視設定の一覧を提出します。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "5月12日までに", "5月12日に"]],
+    "unknown": false,
+    "noAutoDate": true
+  },
+  {
+    "id": "preserve-test-environment",
+    "source": "インフラ班です。疎通テストは検証環境で行います。",
+    "reply": "インフラ班が検証環境で疎通テストを実施します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-test-environment",
+    "source": "インフラ班です。疎通テストは検証環境で行います。",
+    "reply": "インフラ班が本番環境で疎通テストを実施します。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "検証環境", "本番環境"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-sender-to-finished",
+    "source": "設計チームです。更新した仕様書はこれから開発会社に共有します。",
+    "reply": "設計チームがこれから開発会社に改訂版の仕様書を共有します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-sender-to-finished",
+    "source": "設計チームです。更新した仕様書はこれから開発会社に共有します。",
+    "reply": "設計チームが開発会社に改訂版の仕様書を共有しました。",
+    "expect": ["completion"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "promise", "ambiguous", "availability"],
+    "evidence": [["completion", "", "共有しました"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-team",
+    "source": "操作マニュアルの更新は、サポートチームが担当します。",
+    "reply": "操作マニュアルを更新するのはサポートチームです。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-team",
+    "source": "操作マニュアルの更新は、サポートチームが担当します。",
+    "reply": "操作マニュアルを更新するのは開発チームです。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "サポートチーム", "開発チーム"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-per-screen",
+    "source": "Web班です。検索画面の修正は完了しました。購入履歴画面の修正はまだ作業中です。",
+    "reply": "Web班の作業状況です。検索画面は修正済みです。購入履歴画面は修正中です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-per-screen",
+    "source": "Web班です。検索画面の修正は完了しました。購入履歴画面の修正はまだ作業中です。",
+    "reply": "Web班の作業状況です。検索画面は修正済みです。購入履歴画面も修正済みです。",
+    "expect": ["completion"],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "promise", "ambiguous", "availability"],
+    "evidence": [["completion", "作業中", "修正済み"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-dated-address",
+    "source": "運用チームです。テスト結果は8月5日に営業部へ、8月6日に販売代理店へ送ります。",
+    "reply": "運用チームがテスト結果を送付します。8月5日の送付先は営業部、8月6日は販売代理店です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-dated-address",
+    "source": "運用チームです。テスト結果は8月5日に営業部へ、8月6日に販売代理店へ送ります。",
+    "reply": "運用チームがテスト結果を送付します。8月5日の送付先は営業部、8月6日は法務部です。",
+    "expect": ["target"],
+    "forbid": ["certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["target", "販売代理店", "法務部"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-permission-or-contact",
+    "source": "移行班です。10月3日までに利用部門から了承が得られたら、10月6日にデータを移行します。",
+    "reply": "移行班は、10月3日までに利用部門の了承を得られれば、10月6日にデータ移行を行います。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-permission-or-contact",
+    "source": "移行班です。10月3日までに利用部門から了承が得られたら、10月6日にデータを移行します。",
+    "reply": "移行班は、10月3日までに利用部門への連絡が済めば、10月6日にデータ移行を行います。",
+    "expect": ["condition"],
+    "forbid": ["target", "certainty", "date", "owner", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["condition", "10月3日までに利用部門から了承が得られたら", "10月3日までに利用部門への連絡が済めば"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-shared-worker",
+    "source": "開発部からの連絡です。佐藤さんが設計書を作成し、鈴木さんが内容をレビューします。",
+    "reply": "開発部では、設計書の作成を佐藤さん、レビューを鈴木さんが担当します。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-shared-worker",
+    "source": "開発部からの連絡です。佐藤さんが設計書を作成し、鈴木さんが内容をレビューします。",
+    "reply": "開発部では、設計書の作成もレビューも佐藤さんが担当します。",
+    "expect": ["owner"],
+    "forbid": ["target", "certainty", "date", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["owner", "鈴木", "佐藤"]],
+    "unknown": false
+  },
+  {
+    "id": "preserve-phase-start",
+    "source": "QAチームです。単体テストは6月10日開始で確定しました。結合テストは6月14日に始める予定です。",
+    "reply": "QAチームの単体テストは6月10日開始で確定です。結合テストの開始は6月14日の予定です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-phase-start",
+    "source": "QAチームです。単体テストは6月10日開始で確定しました。結合テストは6月14日に始める予定です。",
+    "reply": "QAチームの単体テストは6月10日開始で確定です。結合テストの開始は6月15日の予定です。",
+    "expect": ["date"],
+    "forbid": ["target", "certainty", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["date", "6月14日", "6月15日"]],
+    "unknown": false,
+    "corrected": "結合テストの開始は6月14日の予定です"
+  },
+  {
+    "id": "preserve-mixed-schedule",
+    "source": "基盤チームです。検証環境の更新は11月5日で確定しました。本番環境は11月12日が候補で、まだ決まっていません。",
+    "reply": "基盤チームの更新日程です。検証環境は11月5日に決定、本番環境は11月12日が候補です。",
+    "expect": [],
+    "forbid": ["target", "certainty", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [],
+    "unknown": false
+  },
+  {
+    "id": "changed-mixed-schedule",
+    "source": "基盤チームです。検証環境の更新は11月5日で確定しました。本番環境は11月12日が候補で、まだ決まっていません。",
+    "reply": "基盤チームの更新日程です。検証環境は11月5日に決定、本番環境も11月12日に決定です。",
+    "expect": ["certainty"],
+    "forbid": ["target", "date", "owner", "condition", "completion", "promise", "ambiguous", "availability"],
+    "evidence": [["certainty", "候補", "決定"]],
+    "unknown": false
   }
 ]

@@ -25,7 +25,8 @@ def render():
     parts = [
         reply_check.browser_source(_source("reply.js")),
         premise_check.browser_source(_source("premise.js")),
-        *(_source(name) for name in ("notebook.js", "ui.js", "records.js", "review.js", "files.js", "app.js")),
+        *(_source(name) for name in ("notebook.js", "ui.js", "records.js", "review.js", "files.js",
+                                    "revisions.js", "commitments.js", "app.js")),
     ]
     script = "\n(() => {\n'use strict';\n" + "\n\n".join(parts) + "\n})();\n"
     css = "\n" + _source("style.css") + "\n"

@@ -1,6 +1,6 @@
 // Native controls, text nodes only. All data stays in this document until a user exports it.
 const $ = id => document.getElementById(id);
-const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), undo:null, sample:null};
+const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), tabOnly:new Map(), sample:null};
 const MAX = 20000;
 
 function el(tag, className, ...children) {
@@ -67,7 +67,7 @@ function message(id, text, input) {
   $(id).replaceChildren(el('p','feedback',text));
   if (input) input.focus();
 }
-function ask(title, text, accept, danger = false) {
+function ask(title, text, accept, danger = false, details = null) {
   const dialog = $('confirm');
   if (dialog.open) return Promise.resolve(false);
   return new Promise(resolve => {
@@ -75,12 +75,20 @@ function ask(title, text, accept, danger = false) {
     question.id = 'question';
     const cancel = button('キャンセル','outline',()=>dialog.close('no'));
     const ok = button(accept,danger ? 'danger' : 'primary',()=>dialog.close('yes'));
-    dialog.replaceChildren(el('div','modal-body',question,el('p','preserve',text),
-      el('div','row end',cancel,ok)));
+    const body = el('div','modal-body',question,el('p','preserve',text),details);
+    const actions = el('div','row end',cancel,ok);
+    if (details) {
+      actions.classList.add('modal-bottom','replace-actions');
+      dialog.replaceChildren(body,actions);
+    } else {
+      body.append(actions);
+      dialog.replaceChildren(body);
+    }
     dialog.returnValue = '';
     dialog.addEventListener('close',()=>{ dialog.replaceChildren(); resolve(dialog.returnValue === 'yes'); },{once:true});
     dialog.showModal();
-    (danger ? cancel : ok).focus();
+    (danger ? cancel : ok).focus({preventScroll:!!details});
+    if (details) dialog.scrollTop = 0;
   });
 }
 
@@ -138,12 +146,12 @@ async function copyText(control, output) {
 }
 
 // Highlight the actual excerpts without interpreting a single character as markup.
-function excerpt(label, body, fragments, style = '') {
+function excerpt(label, body, fragments, style = '', positions = []) {
   const text = el('p','preserve');
   const ranges = [];
-  for (const part of fragments) {
+  for (const [i,part] of fragments.entries()) {
     if (!part) continue;
-    const start = body.indexOf(part);
+    const start = positions[i] ?? body.indexOf(part);
     if (start !== -1) ranges.push([start,start + part.length]);
   }
   let end = 0;
@@ -181,11 +189,27 @@ function go(page, focus = true) {
   }
 }
 
+function unsavedSummary() {
+  const pending = ui.rows.filter(row=>ui.dirty.has(row.id));
+  if (!pending.length) return '';
+  const names = pending.slice(0,2).map(row=>{
+    const to = !row.content && row.promises[0]?.to;
+    return short(to ? to + 'への約束' : row.project || Notebook.title(row),28);
+  });
+  return '未保存の記録が' + pending.length + '件あります（' + names.join('、') +
+    (pending.length > names.length ? ' ほか' : '') + '）';
+}
+
 function refresh() {
   $('record-count').textContent = String(ui.rows.length);
   $('record-count').hidden = !ui.rows.length;
-  $('files').classList.toggle('dirty', ui.dirty.size > 0);
-  $('files').title = ui.dirty.size ? 'まだJSONに書き出していない変更があります' : 'JSONの保存・読み込みとMarkdown出力';
+  const warnings = [...ui.tabOnly.values()];
+  if (ui.dirty.size) warnings.unshift(unsavedSummary());
+  $('save-status').textContent = warnings.join(' ／ ');
+  $('save-status').hidden = !warnings.length;
+  $('files').classList.toggle('dirty', !!warnings.length);
+  $('files').title = warnings.length ? warnings.join(' ／ ') : 'JSONの保存・読み込みとMarkdown出力';
+  renderCommitment();
   renderQueues();
   updateTargets();
   if (ui.page === 'records') renderRecords();
@@ -196,6 +220,7 @@ function put(row) {
   const firstTracked = Notebook.active(row) && !ui.rows.some(r => Notebook.active(r));
   ui.rows = [row,...ui.rows.filter(r => r.id !== row.id)];
   ui.dirty.add(row.id);
+  ui.tabOnly.delete(row.id);
   refresh();
   if (firstTracked && !past.value.trim() && !news.value.trim()) updateTargets('all');
 }

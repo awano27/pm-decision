@@ -1,42 +1,47 @@
 # Kimeru
 
-**決めたことを忘れない。見直すタイミングを逃さない。**
+**「15時に復旧する見込み」を「15時にリリースします」と返信していませんか？**
 
-顧客・営業・開発・QA と日程や仕様を調整する PM、開発リーダーのためのツールです。返信で見込みを確約に変えていないかを送る前に確認できます。前提が変わったら、訂正が必要な相手と、まだ送らずにおく下書きを見分けられます。
+顧客・営業・開発・QA の間で調整する PM や開発リーダー向けの返信チェックツールです。日時の取り違えや意図しない確約に気づいたら、その一文だけを修正できます。引き受けた連絡は、翌日の確認用に残せます。<br>
+単体 HTML は **インストール・API キー・アカウント不要**。オフラインで動き、外部通信も自動保存もありません。
 
 ## すぐ試す
 
-1. **[Kimeru.html を開く](Kimeru.html)**。GitHub では右上の **Download raw file（↓）** で保存し、ダウンロードしたファイルをブラウザで開きます。ZIP を展開した場合は直下の同じファイルを開きます。
-2. 「受け取った文章」と「自分または AI が書いた返信案」を貼り、**約束を確認する** を押します。手元に文章がなければ **架空の例を試す** で結果まで進めます。
-3. 該当箇所を見比べ、返信案を直します。送るときはあなたがコピーして、宛先と内容を確認してください。Kimeru からの送信はなく、スマホには通知されません。
+1. **[GitHub で Kimeru.html のコードを表示](Kimeru.html)** し、右上の **↓（Download raw file）** から保存します。手元の `Kimeru.html` をブラウザで開きます。**Code → Download ZIP** を使う場合は、展開したフォルダ直下の同じファイルを開きます。
+2. **例で試す** を押します。架空の返信に「復旧 → リリース」と「見込み → リリースします」の 2 点が表示されます。
+3. **この一文だけ差し替える** を押すと、挨拶と議事録の案内を残して、受領だけを伝える文に変わります。**自分の文で試す** で原文と返信案を貼り、**約束を確認する** を押してください。
 
-この HTML は Python、API キー、Teams、Azure、モデル設定を使いません。外部通信・自動保存はありません。日本語の表現をルールで照合するため、指摘がなくても内容の確認は必要です。
+日本語の表現をルールで照合します。指摘がなくても、宛先・日時・条件は確認してください。送るときはあなたがコピーして、普段のメールやチャットに貼り付けます。Kimeru からは送信せず、スマホには通知されません。
 
 ## 同じ15時でも、何を約束したかが違う
 
 | | 実際の入出力例 |
 |---|---|
 | 受け取った文章 | QA環境は15時に**復旧**する**見込み**です。 |
-| 返信案 | 承知しました。15時に**リリースします**。 |
+| 返信案 | ご連絡ありがとうございます。15時に**リリースします**。議事録の保存先は共有フォルダーです。 |
 | 確認点 | 対象が「復旧」から「リリース」に、見込みが確約に変わっています。 |
 | 受領だけを伝える | QA環境は15時に復旧する見込みとのこと、承知しました。 |
 | 連絡を引き受ける場合 | QA環境の復旧を確認後、リリース可否をご連絡します。 |
 
-最後の案には「連絡する」という約束が加わります。引き受ける前に確認画面が出ます。
-
-[初期画面](assets/readme/offline-home.png) ・ [スマホ幅の結果](assets/readme/offline-mobile.png)
+最後の案には「可否を連絡する」という約束が加わります。引き受けたら **この連絡を約束に残す → このタブに記録** で「自分が返す約束」に追加できます。15 時は復旧の見込みで、連絡の期限は空欄です。
 
 <img src="./assets/readme/offline-reply.png" width="860" alt="原文と返信案の該当表現を並べ、対象と確実性の変化を示す。受領だけの案と、連絡を引き受ける案から選べる。">
+
+**二つの期限も試せます。** 「見積書は火曜、契約書は金曜に送ります」に「火曜に見積書と契約書を送ります」と返信すると、契約書の前倒しを指摘します。このまま火曜を金曜に変えると、見積書まで遅れてしまいます。**自分で修正する** で、書類ごとに日付を分けてください。[初期画面](assets/readme/offline-home.png) ・ [スマホ幅の結果](assets/readme/offline-mobile.png)
 
 ### 翌日、前提が変わったら
 
 **決定の見直し → 架空の案件を試す** で、水曜の QA 復旧が木曜夕方に延びる例を開けます。木曜に終日テストできるかを確かめてから、金曜の公開をどうするか自分で決めます。送信済みの営業には状況説明、サポートには未送信の下書きの保留が表示されます。[実際の画面](assets/readme/offline-review.png)
 
-継続するには、必要な決定・約束を記録し、**保存・読込** で対象を選んで JSON を保存します。次回はその JSON を読み込み、新着だけを貼り付けます。保存先はブラウザのダウンロード先です。ファイルは平文で、原文・新着・連絡文は既定で含めません。[記録・削除と照合範囲](docs/offline.md)
+**今日**　結論が出なければ「確認中」を選び、判断の理由に「別環境の回答待ち」と記入します。営業への文案で「別の下書きとして残す」を選び、判断を記録します。**この1件をファイルに保存 → 営業への下書き → JSONを保存** と進めば、営業向けの文案だけを基本記録に加えられます。[保存する本文を選ぶ画面](assets/readme/offline-export.png)
+
+**翌日**　**保存・読込** でその JSON を読み込みます。一覧の「確認中」から **判断を続ける** を押し、前の理由を見ながら **確認中の経過を追記** できます。変更を持ち越すときは、もう一度必要な下書きを選んで JSON を保存してください。[確認中の案件一覧](assets/readme/offline-records.png)
+
+ファイルは平文です。原文・新着・下書き・過去の連絡文は毎回選んだものだけが入ります。決定・理由・約束などの基本欄に転記した内容は残ります。ファイル名の「下書き1件」や「基本のみ」が目印です。同じ記録を読み込むときは、置き換え前に「残らない分」を確認してください。[保存・復元の手順と照合の限界](docs/offline.md) ・ [架空の文例で改善に参加する](CONTRIBUTING.md)
 
 ### English quick start
 
-Kimeru helps project leads spot commitments added to a Japanese reply and revisit decisions when assumptions change. Download [Kimeru.html](Kimeru.html) with **Download raw file** and open it locally. Paste the incoming message on the left and your draft on the right. Select **約束を確認する** to compare, or **架空の例を試す** to try the sample. The interface and rules are in Japanese. No account, network, or installation is required. Use **保存・読込** to export selected records as JSON and reopen them later.
+Kimeru helps project leads spot commitments added to a Japanese reply and revisit decisions when assumptions change. On the [Kimeru.html code page](Kimeru.html), choose **Download raw file** and open the saved file in your browser. Try **例で試す**, or paste an incoming message and your draft and select **約束を確認する**. The interface and rules are in Japanese. No account, network connection, or installation is required. Use **保存・読込** to export selected records and drafts to a plain-text JSON file. Load that file to resume later.
 
 ## CLI と Teams で使う
 

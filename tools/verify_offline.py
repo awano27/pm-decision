@@ -1,7 +1,7 @@
 """Exercise the checked-in offline HTML with real browser engines and synthetic records only.
 
 Optional developer dependency: Playwright for Python and a locally installed browser.
-The clipboard test copies a synthetic reply. No network access or Kimeru settings needed.
+Clipboard calls use an in-page test double by default. No network access or Kimeru settings needed.
 """
 import argparse
 import json
@@ -14,7 +14,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 FILE = (ROOT / "Kimeru.html").as_uri()
 SOURCE = "QA環境は15時に復旧する見込みです。"
-REPLY = "承知しました。15時にリリースします。"
+REPLY = "ご連絡ありがとうございます。\n15時にリリースします。\n議事録の保存先は共有フォルダーです。"
+OFFER = "QA環境の復旧を確認後、リリース可否をご連絡します。"
 PAST = "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する"
 NEWS = "QA環境の復旧は木曜夕方に延期されます"
 HTML = '<img src="https://example.invalid/pixel" onerror="window.executed=1"><script>window.executed=1</script>'
@@ -46,7 +47,7 @@ def queues(page, expected):
 def clip(page, control, label, engine):
     click(page, label)
     expect(page.locator("#input-message")).to_contain_text("コピーしました")
-    if engine == "chromium":
+    if engine == "chromium" or page.evaluate("'testClipboard' in window"):
         assert page.evaluate("navigator.clipboard.readText()") == control.input_value()
 
 
@@ -62,7 +63,7 @@ def reply_flow(page, engine, shot):
     queues(page, [0, 0, 0])
     shot("home")
     result = page.locator("#result")
-    click(page, "架空の例を試す")
+    click(page, "例で試す")
     expect(source).to_have_value(SOURCE)
     expect(draft).to_have_value(REPLY)
     expect(result.locator(".findings li")).to_have_count(2)
@@ -71,25 +72,37 @@ def reply_flow(page, engine, shot):
     expect(result.locator("mark")).to_have_count(3)
     expect(page.get_by_role("button", name="決定・約束を記録", exact=True)).to_have_count(1)
     shot("reply", result)
-    click(result, "引き受けて使う")
+    click(result, "連絡を引き受ける")
     page.keyboard.press("Escape")
     expect(draft).to_have_value(REPLY)
-    click(result, "引き受けて使う")
-    click(page.locator("#confirm"), "引き受けて返信案に反映")
-    expect(draft).to_have_value("QA環境の復旧を確認後、リリース可否をご連絡します。")
+    click(result, "連絡を引き受ける")
+    click(page.locator("#confirm"), "この一文だけ差し替える")
+    expect(draft).to_have_value(REPLY.replace("15時にリリースします。", OFFER))
     expect(result).to_be_hidden()
     draft.press("Control+Enter")
-    expect(result).to_contain_text("新しい約束があります")
-    click(page, "修正前に戻す")
+    expect(result).to_contain_text("引き受けると確認済み")
+    expect(result).not_to_contain_text("新しい約束があります")
+    click(page, "修正前と比較・復元")
+    click(page, "この原稿に戻す")
     expect(draft).to_have_value(REPLY)
     click(page, "約束を確認する")
-    click(result, "この案を使う")
-    expect(draft).to_have_value("QA環境は15時に復旧する見込みとのこと、承知しました。")
+    click(result, "この一文だけ差し替える")
+    expect(draft).to_have_value(REPLY.replace("15時にリリースします。", "QA環境は15時に復旧する見込みとのこと、承知しました。"))
     click(page, "約束を確認する")
     expect(result.locator(".findings li")).to_have_count(0)
     clip(page, draft, "返信案をコピー", engine)
     queues(page, [0, 0, 0])
+    click(page.locator(".toolbar").first, "自分の文で試す")
+    click(page.locator("#confirm"), "編集を終了する")
+    expect(source).to_be_empty()
+    expect(draft).to_be_empty()
+    source.fill(SOURCE)
+    draft.fill(OFFER)
+    click(page, "約束を確認する")
+    expect(result).to_contain_text("新しい約束があります")
     click(page, "消す")
+    click(page.locator("#confirm"), "入力を消す")
+    expect(draft).to_be_empty()
     source.fill("その件、よろしく")
     click(page, "約束を確認する")
     expect(page.locator("#input-message")).to_contain_text("未確認")
@@ -106,12 +119,12 @@ def reply_flow(page, engine, shot):
     source.press("Tab")
     expect(draft).to_be_focused()
     draft.press("Control+Enter")
-    for word in ("日時", "確約", "担当者", "前提条件"):
+    for word in ("納品日", "確約", "担当者", "前提条件"):
         expect(result).to_contain_text(word)
     source.fill("連絡用の長い文章です。" * 650 + HTML + "。" + SOURCE)
     long_reply = "変更依頼について関係者へ共有する資料を確認中です。" * 240 + REPLY + HTML
     draft.fill(long_reply)
-    click(page, "架空の例を試す")
+    click(page, "例で試す")
     click(page.locator("#confirm"), "キャンセル")
     expect(draft).to_have_value(long_reply)
     click(page, "約束を確認する")
@@ -248,6 +261,14 @@ def load_file(page, raw):
     })
 
 
+def all_bodies(modal):
+    history = modal.locator(".draft-history summary")
+    if history.is_visible():
+        history.click()
+    for checkbox in modal.locator(".body-options input:enabled").all():
+        checkbox.check()
+
+
 def round_trip(page, url, shot):
     click(page, "保存・読込")
     modal = page.locator("#data")
@@ -263,7 +284,7 @@ def round_trip(page, url, shot):
             assert keep in data, keep
     assert json.loads(reduced)["records"][0]["contacts"][0]["answer"] == "answered"
     assert "回答受領済み" in notes
-    modal.get_by_label("受け取った原文・新着・相手別の連絡文も含める").check()
+    all_bodies(modal)
     full = save_file(page, "JSONを保存")
     assert "補足は口頭" in full and "補足は口頭" not in reduced
     contacts = json.loads(full)["records"][0]["contacts"]
@@ -402,7 +423,7 @@ def record_from_reply(page):
     data = page.locator("#data")
     data.get_by_label("すべて選択").check()
     trimmed = save_file(page, "JSONを保存")
-    data.get_by_label("受け取った原文・新着・相手別の連絡文も含める").check()
+    all_bodies(data)
     complete = save_file(page, "JSONを保存")
     assert source not in trimmed and source not in complete
     assert NEWS not in trimmed and NEWS in complete
@@ -432,10 +453,23 @@ def record_from_reply(page):
     fit(page)
 
 
-def run(browser, engine, width, height, offline, screenshots):
+def isolate_clipboard(context):
+    context.add_init_script("""
+      window.testClipboard = '';
+      Object.defineProperty(navigator, 'clipboard', {value:{
+        writeText: async text => { window.testClipboard = text; },
+        readText: async () => window.testClipboard
+      }});
+      document.execCommand = () => false;
+    """)
+
+
+def run(browser, engine, width, height, offline, screenshots, system_clipboard=False):
     context = browser.new_context(viewport={"width": width, "height": height}, locale="ja-JP",
                                   accept_downloads=True, offline=offline)
-    if engine == "chromium":
+    if not system_clipboard:
+        isolate_clipboard(context)
+    elif engine == "chromium":
         context.grant_permissions(["clipboard-read", "clipboard-write"])
     attempts, errors = [], []
     context.on("request", lambda req: attempts.append(req.url))
@@ -462,9 +496,9 @@ def run(browser, engine, width, height, offline, screenshots):
             screenshots.mkdir(parents=True, exist_ok=True)
             path = screenshots / f"{name}-{width}.png"
             if locator is None:
-                page.screenshot(path=path, full_page=True)
+                page.screenshot(path=path, full_page=True, caret="initial")
             else:
-                locator.screenshot(path=path)
+                locator.screenshot(path=path, caret="initial")
 
     try:
         page.goto(FILE)
@@ -499,8 +533,13 @@ def main():
     parser.add_argument("--browser", default="chromium", choices=("chromium", "firefox", "webkit"))
     parser.add_argument("--executable", type=Path, help="optional local Playwright browser binary")
     parser.add_argument("--screenshots", type=Path, help="optional output directory for synthetic examples")
+    parser.add_argument("--system-clipboard", action="store_true",
+                        help="exercise native copy in a disposable environment, overwriting its clipboard")
     args = parser.parse_args()
     dest = args.screenshots.resolve() if args.screenshots else None
+    if dest and args.browser == "webkit":
+        print("Keeping WebKit CSP checks enabled. Use Chromium or Firefox for screenshots.")
+        dest = None
     executable = args.executable.resolve() if args.executable else None
     env = {k:v for k,v in os.environ.items() if k.upper() in {"PATH","SYSTEMROOT","WINDIR","HOME","USERPROFILE",
            "LOCALAPPDATA","APPDATA","TEMP","TMP","TMPDIR","COMSPEC","SYSTEMDRIVE","DISPLAY","XDG_RUNTIME_DIR"}}
@@ -513,8 +552,10 @@ def main():
             with sync_playwright() as p:
                 browser = getattr(p,args.browser).launch(executable_path=executable, env=env, headless=True)
                 try:
-                    for width, height, offline in [(1366,900,False), (390,844,True)]:
-                        run(browser, args.browser, width, height, offline, dest)
+                    for width, height, offline in [(1366,900,False), (390,844,True), (320,720,True)]:
+                        # Playwright WebKit blocks even the local document itself in offline mode.
+                        run(browser, args.browser, width, height, offline and args.browser != "webkit",
+                            dest, args.system_clipboard)
                 finally:
                     browser.close()
         finally:

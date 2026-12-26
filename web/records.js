@@ -1,25 +1,67 @@
 const queueNames = ['見直す決定','自分が返す約束','相手の回答待ち'];
 const queueIcons = ['review','reply','clock'];
+function reviewCounts(items) {
+  return '確認中 ' + items.filter(item=>item.pending).length + '件 ／ 追跡中 全' + items.length + '件';
+}
+function nextCheck(entry) {
+  return entry.reason || (entry.news ? '新着の影響を確認　' + entry.news : '新着と決定の前提を確認');
+}
+// Preserve free-form deadlines, including relative dates, exactly as entered.
+let dueHintId = 0;
+function dueField(label, control) {
+  const help = hint('「明日」もそのまま残ります。日付での入力をおすすめします。');
+  help.id = 'due-help-' + (++dueHintId);
+  control.setAttribute('aria-describedby',help.id);
+  return el('div','due-field',field(label,control),help);
+}
+function promiseOverview(row) {
+  const items = [...row.promises].sort((a,b)=>Number(a.done)-Number(b.done) || Number(b.mine)-Number(a.mine));
+  const lines = items.slice(0,3).map(p=>{
+    const to = p.to ? short(p.to,40) + 'へ' : '宛先未記入';
+    const due = p.due ? '期限　' + short(p.due,40) : '期限未記入';
+    return el('span','promise-overview',
+      row.content || items.length > 1 ? el('span','',short(p.what,32)) : null,
+      el('span','',to),el('span','',due),p.done ? tag('完了','neutral') : null);
+  });
+  if (items.length > lines.length) lines.push(el('span','muted','ほか' + (items.length - lines.length) + '件'));
+  return lines;
+}
 function renderQueues() {
   const queues = Notebook.queues(ui.rows);
   $('queues').replaceChildren(...queues.map((items, index)=>{
     const head = el('div','row',icon(queueIcons[index]),el('h3','',queueNames[index]), el('span','number',String(items.length)));
     const group = el('div','queue',head);
     if (!items.length) group.append(hint('該当する記録はありません'));
+    else if (index === 0) group.append(hint(reviewCounts(items)));
     for (const {row,item,pending} of items.slice(0,3)) {
-      const text = index === 0 ? ((pending ? '確認中　' : '') + row.content)
-        : index === 1 ? [item.to && item.to+'へ',item.what,item.due].filter(Boolean).join(' ・ ')
+      if (pending) {
+        const entry = Notebook.pending(row)[0];
+        const link = button(short([row.project,row.content].filter(Boolean).join('　'),46),'entry',()=>resumeReview(row,entry));
+        link.append(el('br'), el('span','muted','次に確認　' + short(nextCheck(entry),45)),el('br'),
+          tag('確認中','warn'),'　判断を続ける');
+        group.append(link);
+        continue;
+      }
+      const text = index === 0 ? '追跡中　' + row.content
+        : index === 1 ? [item.to && item.to+'へ',item.what].filter(Boolean).join(' ・ ')
         : item.to + '　' + (row.status !== 'active' ? '【' + Notebook.status(row) + '】' : '') + Notebook.title(row);
       const link = button(short(text,46),'entry',()=>openRecord(row.id));
-      link.title = text;
+      if (index === 1 && item.due) link.append(el('br'),el('span','muted',
+        '期限　' + short(item.due,40) + '（記録作成 ' + Notebook.today(new Date(row.created)) + '）'));
+      link.title = text + (index === 1 && item.due ? ' ・ ' + item.due : '');
       group.append(link);
     }
-    if (items.length > 3) group.append(button('すべて見る','link',()=>{ui.filter = index+1; go('records');}));
+    if (items.length > 3) group.append(button('すべて見る','link',async()=>{
+      if (!await leaveReview()) return;
+      ui.filter = index+1;
+      go('records');
+    }));
     return group;
   }));
 }
 
-function openRecord(id) {
+async function openRecord(id) {
+  if (hasReviewEdits() && !await leaveReview()) return;
   ui.filter = 0;
   go('records');
   const card = $('r-' + id);
@@ -42,7 +84,7 @@ function contactInfo(c) {
   return el('div','line-item',el('div','row',el('strong','',c.to),c.followup ? tag(Notebook.choices[c.followup] + '後の連絡','neutral') : null,
     tag(Notebook.states[c.state], c.state === 'unknown' ? 'warn' : ''),
     tag(c.done ? '作業完了' : '作業未完了','neutral'), c.answer === 'none' ? null : tag(Notebook.answers[c.answer],'neutral')),
-    c.text ? el('p','preserve',c.text) : null);
+    c.text ? el('p','preserve',c.text) : hint('本文なし'));
 }
 
 function promiseInfo(p) {
@@ -54,7 +96,7 @@ function promiseInfo(p) {
 function historyView(row) {
   const section = summary('変更前の内容と判断履歴（' + row.history.length + '件）');
   for (const e of row.history.slice().reverse()) {
-    const entry = el('div','event',el('div','row',el('strong','',Notebook.labels[e.action]),hint(timeOf(e.at))));
+    const entry = el('div','event',el('div','row',el('strong','',e.progress ? '確認中の経過' : Notebook.labels[e.action]),hint(timeOf(e.at))));
     if (e.reason) entry.append(el('p','preserve','理由　' + e.reason));
     if (e.news) entry.append(el('p','preserve','新着　' + e.news));
     else if (e.key) entry.append(hint('新着の原文は保存されていません。'));
@@ -66,27 +108,39 @@ function historyView(row) {
 }
 
 function renderCard(row) {
-  const head = el('summary','',el('span','card-title',
-    el('span','row',tag(Notebook.status(row)),row.project ? el('strong','',short(row.project,50)) : null,
-      el('span','muted',timeOf(row.created)), ui.dirty.has(row.id) ? tag('未保存','warn') : null),
-    el('strong','',short(Notebook.title(row),115))));
-  const block = el('div','card-body',describe(row));
-  const card = el('details','sheet record',head,block);
-  card.id = 'r-' + row.id;
   const active = Notebook.active(row);
+  const pending = active ? Notebook.pending(row) : [];
+  const head = el('summary','',el('span','card-title',
+    el('span','row',pending.length ? tag('確認中','warn') : tag(Notebook.status(row)),row.project ? el('strong','',short(row.project,50)) : null,
+      el('span','muted',(row.promises.length ? '記録作成　' : '') + timeOf(row.created)), ui.dirty.has(row.id) ? tag('未保存','warn') : null),
+    el('strong','',short(Notebook.title(row),115)),
+    ...promiseOverview(row),
+    ui.tabOnly.has(row.id) ? tag(ui.tabOnly.get(row.id),'warn') : null));
+  const block = el('div','card-body',describe(row));
+  const card = el('details',pending.length ? 'record' : 'sheet record',head,block);
+  card.id = 'r-' + row.id;
   const actionRow = el('div','row',button('内容・連絡先を編集','outline compact',()=>openEditor({row}),'pencil'));
   if (active) actionRow.prepend(button('新着と比較','primary compact',()=>compareRecord(row),'review'));
   if (row.content) actionRow.append(button('決定を置き換える','link',()=>openEditor({row,action:'replaced'})));
   block.append(actionRow);
-  if (active) for (const e of Notebook.pending(row)) {
+  for (const e of pending) {
     block.append(el('div','note',el('strong','','確認中　' + timeOf(e.at)),
       el('p','preserve',e.news || '新着の原文は保存されていません。'),e.reason ? hint(e.reason) : null,
       button('判断を続ける','outline compact',()=>resumeReview(row,e))));
   }
   const recent = row.history.slice().reverse().find(e => e.key || e.action === 'replaced');
   if (recent?.key && recent.action !== 'unrelated' && (active || row.status === 'postponed')) {
-    block.append(el('div','row',tag(Notebook.choices[recent.action]), recent.reason ? hint(recent.reason) : null));
-    if (row.contacts.length) block.append(summary('相手ごとの対応案を見る',hint('ここでの編集はコピー用です。記録の変更は「内容・連絡先を編集」から行ってください。'),contactAdvice(row,recent.action)));
+    if (recent.action !== 'checking') block.append(el('div','row',tag(Notebook.choices[recent.action]), recent.reason ? hint(recent.reason) : null));
+    if (row.contacts.length) {
+      const advice = contactAdvice(row,recent.action,null,recent.key);
+      const checking = recent.action === 'checking';
+      // Keep one editable version of an open review. A second, copy-only editor
+      // would lose a user's changes when they choose to resume the judgement.
+      if (checking) for (const area of advice.querySelectorAll('textarea')) area.readOnly = true;
+      block.append(summary('相手ごとの対応案を見る',hint(checking
+        ? '「判断を続ける」から文案を編集し、経過と一緒に記録できます。'
+        : 'ここでの編集はコピー用で、画面を移動すると消えます。記録は「内容・連絡先を編集」から変更できます。'),advice));
+    }
   }
   if (row.contacts.length) block.append(el('h3','','連絡と回答'));
   row.contacts.forEach((c,i)=>{
@@ -126,11 +180,20 @@ function renderCard(row) {
     if (!await ask('この記録を削除しますか？','このタブの判断履歴・連絡・約束も削除します。書き出し済みのファイルは残ります。','削除する',true)) return;
     ui.rows = ui.rows.filter(r=>r.id !== row.id);
     ui.dirty.delete(row.id);
+    ui.tabOnly.delete(row.id);
     resetComparison();
     refresh();
     notice('このタブから記録を削除しました。');
   }));
   block.append(meta);
+  if (pending.length) {
+    const group = el('article','sheet pending-record',card);
+    for (const entry of pending) {
+      group.append(el('div','row spread resume-row',hint('次に確認　' + short(nextCheck(entry),90)),
+        button('判断を続ける','primary compact',()=>resumeReview(row,entry),'review')));
+    }
+    return group;
+  }
   return card;
 }
 
@@ -140,7 +203,10 @@ function putChange(row, content) {
 }
 
 function renderRecords() {
-  const groups = [ui.rows,...Notebook.queues(ui.rows).map(items=>Array.from(new Set(items.map(v=>v.row))))];
+  const queues = Notebook.queues(ui.rows);
+  const checking = new Set(queues[0].filter(item=>item.pending).map(item=>item.row));
+  const ordered = [...checking,...ui.rows.filter(row=>!checking.has(row))];
+  const groups = [ordered,...queues.map(items=>Array.from(new Set(items.map(v=>v.row))))];
   $('record-filter').replaceChildren(...['すべて',...queueNames].map((name,i)=>{
     const b = button(name + ' ' + groups[i].length, 'outline compact',()=>{
       ui.filter = i;
@@ -153,6 +219,7 @@ function renderRecords() {
   const rows = groups[ui.filter];
   const list = $('record-list');
   list.replaceChildren(...rows.map(renderCard));
+  if (queues[0].length && ui.filter < 2) list.prepend(el('div','section-bar',el('strong','',reviewCounts(queues[0]))));
   if (!rows.length) list.append(el('div','sheet empty',el('h3','',ui.rows.length ? '該当する記録はありません' : 'まだ記録はありません'),
     hint('決定や約束を追加するか、前回保存したJSONを読み込めます。'),button('JSONを読み込む','outline',openFiles,'folder')));
 }
@@ -195,6 +262,7 @@ function addContact(container, initial = {}) {
     el('div','pair',field('送信状況',state),field('相手の回答',answer)),done.label
   ],()=>({to:to.value.trim(),state:state.value,text:body.value,done:done.control.checked,answer:answer.value,
     thread:sameContact && !(initial.state === 'sent' && state.value === 'draft') ? initial.thread : undefined,
+    reviewKey:sameContact && !(initial.state === 'sent' && state.value === 'draft') ? initial.reviewKey : undefined,
     followup:sameContact ? initial.followup : undefined}));
 }
 
@@ -202,13 +270,13 @@ function addPromise(container, initial = {}) {
   const who = input(initial.who,'例　佐藤さん'), to = input(initial.to,'例　営業');
   const what = input(initial.what,'例　公開可否を連絡する',2);
   what.required = true;
-  const due = input(initial.due,'例　金曜午前。未定なら空欄');
+  const due = input(initial.due,'例　4月8日 15時。未定なら空欄');
   const condition = input(initial.condition,'例　復旧を確認後');
   const done = box('この約束は完了',initial.done);
   const mine = box('自分が返す約束に表示',initial.mine ?? true);
   return subform('約束',container,[
     field('何をするか（必須）',what),el('div','pair',field('誰が',who),field('誰に',to)),
-    el('div','pair',field('いつまでに',due),field('条件',condition)),el('div','row',mine.label,done.label)
+    el('div','pair',dueField('いつまでに',due),field('条件',condition)),el('div','row',mine.label,done.label)
   ],()=>({who:who.value,to:to.value,what:what.value,due:due.value,condition:condition.value,done:done.control.checked,mine:mine.control.checked}));
 }
 
@@ -287,7 +355,7 @@ function openEditor({row, seed = {}, reply = '', source = '', action = 'edited',
   const footer = el('div','modal-bottom',problem,el('div','row end',button('キャンセル','quiet',close),submit));
   form.append(modalHeader(title,'edit-title',close),inner,footer);
   form.oninput = () => {modified = true; problem.replaceChildren();};
-  form.onsubmit = e=>{
+  form.onsubmit = async e=>{
     e.preventDefault();
     try {
       const inputRow = closing ? row : {project:project.value,content:content.value,reason:reason.value,assumption:assumption.value,
@@ -303,6 +371,7 @@ function openEditor({row, seed = {}, reply = '', source = '', action = 'edited',
       const saved = row ? Notebook.edit(row,inputRow,changed ? 'replaced' : action,change.value,
         !closing && !replacing && !keep.control.checked) : Notebook.create(inputRow);
       Notebook.ensureFits(saved);
+      if (hasReviewEdits() && !await allowReviewReset()) return;
       modal.close();
       resetComparison();
       put(saved);

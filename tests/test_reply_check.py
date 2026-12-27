@@ -19,6 +19,18 @@ def check(case):
     return reply_check.check(case["source"], case["reply"])
 
 
+def highlight(body, finding):
+    """Where the page marks a finding, in UTF-16 units of the whole reply."""
+    line, token = finding["sentence"], finding["reply"]
+    at = finding.get("at")
+    if at is None:
+        if not token or line.count(token) != 1:
+            return None
+        at = reply_check._utf16(line, line.index(token))
+    assert line.encode("utf-16-le").startswith(token.encode("utf-16-le"), at * 2), finding
+    return reply_check._utf16(body, body.index(line)) + at
+
+
 def in_node(cases):
     script = reply_check.browser_source((ROOT / "web/reply.js").read_text(encoding="utf-8"))
     script += "\nconst cases = " + json.dumps(cases) + ";\n"
@@ -48,6 +60,13 @@ class ReplyCheck(unittest.TestCase):
         if "evidence" in case:
             self.assertEqual([[f["kind"], f["source"], f["reply"]] for f in result["findings"]],
                              case["evidence"])
+        if "changes" in case:
+            # A neutral confirmation of requested work is not a reported change.
+            changes = [f for f in result["findings"] if not f.get("requested")]
+            self.assertEqual(len(changes), len(case["changes"]), changes)
+            for finding, want in zip(changes, case["changes"]):
+                actual = dict(finding, at=highlight(case["reply"], finding))
+                self.assertEqual({k: actual.get(k) for k in want}, want)
         if "offer" in case:
             self.assertEqual(any(s["commitment"] for s in result["suggestions"]), case["offer"])
         if "ambiguous" in kinds:
@@ -703,6 +722,29 @@ class ReplyCheck(unittest.TestCase):
             self.assertIn(task, item["title"])
             for text, token, key in ((source, was, "sourceAt"), (reply, now, "at")):
                 self.assertEqual(item[key], len(text[:text.rindex(token)].encode("utf-16-le")) // 2)
+
+    def test_promise_names_the_worker_that_the_reply_gives_it(self):
+        request = "展示の設営は美術課、作家への連絡は学芸課、図録の校正は編集チームでお願いします。"
+        rows = [
+            # Only the task that the verb belongs to is taken on.
+            (request, "展示の設営は美術課、作家への連絡は学芸課、図録の校正は編集チームで進めます。", [("図録の校正", "編集チーム")]),
+            (request, "展示の設営は美術課、作家への連絡も美術課、図録の校正は編集チームで進めます。", [("図録の校正", "編集チーム")]),
+            (request, "図録の校正は編集チーム、展示の設営は美術課、作家への連絡は学芸課で進めます。", [("作家への連絡", "学芸課")]),
+            (request, "展示の設営は美術課、作家への連絡は学芸課、図録の校正は編集チームとのこと、承知しました。", []),
+            # The replier is no other worker, and an unnamed worker adds no field.
+            ("資料の印刷はそちら、名札の作成は総務でお願いします。", "資料の印刷は私、名札の作成は総務で進めます。",
+             [("資料の印刷", None), ("名札の作成", "総務")]),
+            ("備品の発注は購買課でお願いします。", "備品の発注は購買課で進めます。", [("備品の発注", "購買課")]),
+            ("原稿を火曜までに送付してください。", "原稿を火曜までに送付します。", [("原稿の送付", None)]),
+        ]
+        results = [reply_check.check(source, reply) for source, reply, _ in rows]
+        if shutil.which("node"):
+            self.assertEqual(in_node([dict(source=a, reply=b) for a, b, _ in rows]), results)
+        for (_, reply, want), result in zip(rows, results):
+            with self.subTest(reply=reply):
+                promises = [f for f in result["findings"] if f["kind"] == "promise"]
+                self.assertEqual([(f["job"], f.get("party")) for f in promises], want)
+                self.assertTrue(all("party" not in f or f["party"] in reply for f in promises))
 
     def test_unrelated_completion_cannot_be_replaced_by_an_acknowledgement(self):
         source = "検証環境は明日14時に復旧する見込みです。"

@@ -13,7 +13,9 @@
 
 指摘が要らない例は「期待する指摘　なし」とします。決定の見直しなら最初の 2 行に「過去の決定」「新しい情報」と書き、残りの 2 行に見直したい点と誤って扱ってほしくない点を書いてください。
 
-メンテナーは [返信の共通例](tests/fixtures/reply_checks.json) または [前提の共通例](tests/fixtures/premise_checks.json) に追加します。返信の `expect` と `forbid` は、対象 `target`、確実性 `certainty`、日時 `date`、担当 `owner`、条件 `condition`、完了 `completion`、新しい引き受け `promise`、対応候補が複数ある場合の `ambiguous` で指定します。曖昧なら `unknown` も指定します。`evidence` は種類と変更前後の文字列、`corrected` は日時だけを直した一文、`offer` は連絡を引き受ける案の有無です。前提は `matched` と、原文・新着の抜粋や影響の説明に必要な語句で確認します。
+メンテナーは [返信の共通例](tests/fixtures/reply_checks.json) または [前提の共通例](tests/fixtures/premise_checks.json) に追加します。返信の `expect` と `forbid` は、対象 `target`、確実性 `certainty`、日時 `date`、担当 `owner`、条件 `condition`、完了 `completion`、新しい引き受け `promise`、対応候補が複数ある場合の `ambiguous` で指定します。曖昧なら `unknown` も指定します。`evidence` は種類と変更前後の文字列、`corrected` は日時だけを直した一文、`offer` は連絡を引き受ける案の有無です。`changes` には、出てよい指摘をすべて順に書きます。`kind`、変更前後の語句 `source` と `reply`、返信全体での位置 `at`（UTF-16）を並べ、必要なら用件名 `job` と項目 `aspect` も指定します。依頼を引き受けるだけの中立な確認は含めません。`job` は受信文の側の用件名（なければ返信の側）、`aspect` は担当・日時・条件などの項目名です。どの用件か決めきれないときの結果（`ambiguous`）には、原文の候補の文が `candidates` に入ります。前提は `matched` と、原文・新着の抜粋（`premise`・`evidence`）や影響の説明に必要な語句（`impact`・`forbid`）で確認します。日時の変更を確かめる例は `change`（`subject`・`before`・`after`・`state`・`main`）で、決定に反映済みの新着は `applied` で指定します。
+
+照合の規則は、特定のテスト文に合わせて作らないでください。同じ種類の文に広く効く形にし、誤って指摘してほしくない例も一緒に足してください。
 
 ## オフライン版を変更する
 

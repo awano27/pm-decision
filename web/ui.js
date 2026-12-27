@@ -1,6 +1,6 @@
 // Native controls, text nodes only. All data stays in this document until a user exports it.
 const $ = id => document.getElementById(id);
-const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), tabOnly:new Map(), sample:null};
+const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), tabOnly:new Map(), awaiting:new Map(), sample:null, keptDates:new Set()};
 const MAX = 20000;
 
 function el(tag, className, ...children) {
@@ -67,16 +67,21 @@ function message(id, text, input) {
   $(id).replaceChildren(el('p','feedback',text));
   if (input) input.focus();
 }
-function ask(title, text, accept, danger = false, details = null) {
+async function ask(title, text, accept, danger = false, details = null) {
+  return await askWhich(title,text,[['yes',accept,danger ? 'danger' : 'primary']],details) === 'yes';
+}
+// Resolves to the chosen value, or to an empty string if the person cancels.
+function askWhich(title, text, options, details = null) {
   const dialog = $('confirm');
-  if (dialog.open) return Promise.resolve(false);
+  if (dialog.open) return Promise.resolve('');
   return new Promise(resolve => {
     const question = el('h2','',title);
     question.id = 'question';
-    const cancel = button('キャンセル','outline',()=>dialog.close('no'));
-    const ok = button(accept,danger ? 'danger' : 'primary',()=>dialog.close('yes'));
+    const cancel = button('キャンセル','outline',()=>dialog.close(''));
+    const answers = options.map(([value,label,style])=>button(label,style,()=>dialog.close(value)));
+    const ok = answers.at(-1), danger = ok.className === 'danger';
     const body = el('div','modal-body',question,el('p','preserve',text),details);
-    const actions = el('div','row end',cancel,ok);
+    const actions = el('div','row end',cancel,...answers);
     if (details) {
       actions.classList.add('modal-bottom','replace-actions');
       dialog.replaceChildren(body,actions);
@@ -85,7 +90,7 @@ function ask(title, text, accept, danger = false, details = null) {
       dialog.replaceChildren(body);
     }
     dialog.returnValue = '';
-    dialog.addEventListener('close',()=>{ dialog.replaceChildren(); resolve(dialog.returnValue === 'yes'); },{once:true});
+    dialog.addEventListener('close',()=>{ dialog.replaceChildren(); resolve(dialog.returnValue); },{once:true});
     dialog.showModal();
     (danger ? cancel : ok).focus({preventScroll:!!details});
     if (details) dialog.scrollTop = 0;
@@ -189,26 +194,41 @@ function go(page, focus = true) {
   }
 }
 
-function unsavedSummary() {
-  const pending = ui.rows.filter(row=>ui.dirty.has(row.id));
-  if (!pending.length) return '';
-  const names = pending.slice(0,2).map(row=>{
+function namedRecords(rows) {
+  const names = rows.slice(0,2).map(row=>{
     const to = !row.content && row.promises[0]?.to;
     return short(to ? to + 'への約束' : row.project || Notebook.title(row),28);
   });
-  return '未保存の記録が' + pending.length + '件あります（' + names.join('、') +
-    (pending.length > names.length ? ' ほか' : '') + '）';
+  return rows.length + '件あります（' + names.join('、') + (rows.length > names.length ? ' ほか' : '') + '）';
+}
+function unsavedSummary() {
+  const pending = ui.rows.filter(row=>ui.dirty.has(row.id) && !ui.awaiting.has(row.id));
+  return pending.length ? '未保存の記録が' + namedRecords(pending) : '';
+}
+// A started download is neither unsaved nor known to be saved. Only the person can see the file.
+function confirmSaved(ids) {
+  for (const id of ids) {
+    if (!ui.awaiting.has(id)) continue;
+    const left = ui.awaiting.get(id);
+    ui.awaiting.delete(id);
+    ui.dirty.delete(id);
+    ui.tabOnly.delete(id);
+    if (left) ui.tabOnly.set(id,left);
+  }
+  refresh();
 }
 
 function refresh() {
   $('record-count').textContent = String(ui.rows.length);
   $('record-count').hidden = !ui.rows.length;
-  const warnings = [...ui.tabOnly.values()];
-  if (ui.dirty.size) warnings.unshift(unsavedSummary());
-  $('save-status').textContent = warnings.join(' ／ ');
+  const waiting = ui.rows.filter(row=>ui.awaiting.has(row.id));
+  const warnings = [unsavedSummary(),waiting.length ? 'ダウンロードを始めた記録が' + namedRecords(waiting) +
+    '。ファイルができているか確かめてください。' : '',...ui.tabOnly.values()].filter(Boolean);
+  $('save-status').replaceChildren(warnings.join(' ／ '));
+  if (waiting.length) $('save-status').append(button('ファイルを確かめた','link',()=>confirmSaved([...ui.awaiting.keys()]),'check'));
   $('save-status').hidden = !warnings.length;
   $('files').classList.toggle('dirty', !!warnings.length);
-  $('files').title = warnings.length ? warnings.join(' ／ ') : 'JSONの保存・読み込みとMarkdown出力';
+  $('files').title = warnings.length ? warnings.join(' ／ ') : '再開用ファイル（JSON）の保存・読み込みと、閲覧用（Markdown）の書き出し';
   renderCommitment();
   renderQueues();
   updateTargets();
@@ -221,6 +241,7 @@ function put(row) {
   ui.rows = [row,...ui.rows.filter(r => r.id !== row.id)];
   ui.dirty.add(row.id);
   ui.tabOnly.delete(row.id);
+  ui.awaiting.delete(row.id);
   refresh();
   if (firstTracked && !past.value.trim() && !news.value.trim()) updateTargets('all');
 }

@@ -398,5 +398,302 @@
     "content": "QA環境の復旧は水曜日中の予定。",
     "news": "QA環境が水曜に復旧しないわけではありません。",
     "matched": false
+  },
+  {
+    "id": "named-event-moved",
+    "content": "デモは火曜の14時から",
+    "news": "デモは水曜の10時からに変更になりました。印刷は予定どおり営業で進めます。",
+    "matched": true,
+    "premise": "デモは火曜",
+    "evidence": "水曜の10時からに変更"
+  },
+  {
+    "id": "named-event-reconfirmed",
+    "content": "デモは火曜の14時から",
+    "news": "デモは火曜の午後2時からです。",
+    "matched": false
+  },
+  {
+    "id": "named-event-became",
+    "content": "デモは火曜の14時から",
+    "news": "デモは水曜の10時からになりました。",
+    "matched": true
+  },
+  {
+    "id": "named-event-already-applied",
+    "content": "デモは火曜の14時から",
+    "news": "デモは火曜14時に変更になりました。",
+    "matched": false,
+    "applied": true
+  },
+  {
+    "id": "other-event-moved",
+    "content": "デモは火曜の14時から",
+    "news": "定例は水曜の10時からに変更になりました。",
+    "matched": false
+  },
+  {
+    "id": "other-event-kind-moved",
+    "content": "顧客デモは火曜の14時から",
+    "news": "社内デモは水曜の10時からに変更です。",
+    "matched": false
+  },
+  {
+    "id": "compound-name-moved",
+    "content": "顧客デモは火曜の14時から",
+    "news": "デモは水曜の10時からに変更です。",
+    "matched": true
+  },
+  {
+    "id": "meeting-moved",
+    "content": "会議は火曜の14時から",
+    "news": "会議は水曜の10時からに変更になりました。",
+    "matched": true
+  },
+  {
+    "id": "heading-names-the-event",
+    "content": "デモは火曜の14時から",
+    "news": "来週の顧客デモの件です。水曜の10時からに変更させてください。",
+    "matched": true
+  },
+  {
+    "id": "advanced-from-old-to-new",
+    "content": "デモは火曜の14時から",
+    "news": "デモを火曜14時から水曜10時に前倒しします。",
+    "matched": true
+  },
+  {
+    "id": "not-that-day-but-this-day",
+    "content": "デモは火曜の14時から",
+    "news": "デモは火曜ではなく水曜です。",
+    "matched": true
+  },
+  {
+    "id": "same-day-other-time-by-half-hour",
+    "content": "デモは火曜の14時から",
+    "news": "デモは火曜の14時半からに変更です。",
+    "matched": true
+  },
+  {
+    "id": "end-time-is-not-a-new-start",
+    "content": "デモは火曜の14時から",
+    "news": "デモは火曜の14時から16時までです。",
+    "matched": false
+  },
+  {
+    "id": "moved-later-but-place-kept",
+    "content": "デモは火曜の14時から",
+    "news": "デモは水曜10時に変更、会場は変わりません。",
+    "matched": true
+  },
+  {
+    "id": "only-the-place-changed",
+    "content": "デモは火曜の14時から",
+    "news": "デモの会場が変更になりました。",
+    "matched": false
+  },
+  {
+    "id": "material-for-the-event",
+    "content": "デモは火曜の14時から",
+    "news": "デモの資料は水曜の10時までに送ります。",
+    "matched": false
+  },
+  {
+    "id": "recovery-time-is-another-target",
+    "content": "デモは火曜の14時から",
+    "news": "QA環境は水曜の10時に復旧する見込みです。",
+    "matched": false
+  },
+  {
+    "id": "event-postponed-without-date",
+    "content": "説明会は金曜15時から",
+    "news": "説明会は延期になりました。",
+    "matched": true
+  },
+  {
+    "id": "event-not-postponed",
+    "content": "説明会は金曜15時から",
+    "news": "説明会の日程は変わりません。",
+    "matched": false
+  },
+  {
+    "id": "event-if-postponed",
+    "content": "説明会は金曜15時から",
+    "news": "もし説明会が延期になった場合は連絡します。",
+    "matched": false
+  },
+  {
+    "id": "event-change-asked",
+    "content": "説明会は金曜15時から",
+    "news": "説明会を木曜に変更したいのですが、可能ですか？",
+    "matched": false
+  },
+  {
+    "id": "event-change-misreported",
+    "content": "説明会は金曜15時から",
+    "news": "説明会が延期になるという話がありましたが、誤報です。",
+    "matched": false
+  },
+  {
+    "id": "task-written-as-noun",
+    "content": "見積書は火曜までに提出する",
+    "news": "見積書の提出は木曜までに延びました。",
+    "matched": true
+  },
+  {
+    "id": "another-document",
+    "content": "見積書は火曜までに提出する",
+    "news": "契約書は木曜までに提出してください。",
+    "matched": false
+  },
+  {
+    "id": "another-step-of-the-task",
+    "content": "資料を火曜に送る",
+    "news": "資料は水曜に印刷します。",
+    "matched": false
+  },
+  {
+    "id": "okurigana-name",
+    "content": "役員との打ち合わせは4月8日15時",
+    "news": "打ち合わせは4月9日の11時に変わりました。",
+    "matched": true
+  },
+  {
+    "id": "meeting-with-another-team",
+    "content": "営業との定例は月曜10時",
+    "news": "開発との定例は火曜10時に変更です。",
+    "matched": false
+  },
+  {
+    "id": "second-event-in-the-record",
+    "content": "デモは火曜の14時から。リハーサルは月曜の16時から",
+    "news": "リハーサルは月曜の17時からに変更です。デモは変更ありません。",
+    "matched": true,
+    "premise": "リハーサル"
+  },
+  {
+    "id": "same-status-word-other-event",
+    "content": "定例は14時開始",
+    "news": "デモは10時開始です。",
+    "matched": false
+  },
+  {
+    "id": "tag-names-the-project",
+    "project": "来週の顧客デモ",
+    "content": "デモは火曜の14時から",
+    "news": "[PJ:来週の顧客デモ] 水曜の10時からに変更になりました。",
+    "matched": true
+  },
+  {
+    "id": "event-cancelled",
+    "content": "顔合わせは火曜の11時",
+    "news": "火曜11時の顔合わせはキャンセルになりました。",
+    "matched": true
+  },
+  {
+    "id": "event-not-cancelled",
+    "content": "顔合わせは火曜の11時",
+    "news": "顔合わせのキャンセルはありません。",
+    "matched": false
+  },
+  {
+    "id": "deadline-extended",
+    "content": "アンケートの締め切りは5月20日",
+    "news": "アンケートは5月27日まで延長します。",
+    "matched": true
+  },
+  {
+    "id": "reason-is-not-the-moved-event",
+    "content": "判定会議は木曜の15時",
+    "news": "判定会議ですが、木曜は役員が不在のため金曜15時に変更をお願いします。",
+    "matched": true
+  },
+  {
+    "id": "another-event-moved-for-a-reason",
+    "content": "判定会議は木曜の15時",
+    "news": "定例は役員が不在のため金曜15時に変更します。",
+    "matched": false
+  },
+  {
+    "id": "bare-day-moved-same-hour",
+    "content": "サーバー入れ替え作業を18日の22時から開始する",
+    "news": "サーバー入れ替え作業の開始は19日の22時に延期になりました。",
+    "matched": true,
+    "change": {"subject": "サーバー入れ替え作業の開始", "before": "18日22時", "after": "19日22時", "state": "moved", "main": true}
+  },
+  {
+    "id": "bare-day-already-applied",
+    "content": "サーバー入れ替え作業を19日の22時から開始する",
+    "news": "サーバー入れ替え作業の開始は19日の22時に延期になりました。",
+    "matched": false,
+    "applied": true
+  },
+  {
+    "id": "length-of-time-is-not-a-day",
+    "content": "倉庫の点検は3日の朝に行う",
+    "news": "倉庫の点検は4日間かかります。",
+    "matched": false
+  },
+  {
+    "id": "bare-day-of-same-task",
+    "content": "棚卸表の提出は12日",
+    "news": "棚卸表の提出は13日です。",
+    "matched": true,
+    "change": {"subject": "棚卸表の提出", "before": "12日", "after": "13日", "state": "moved", "main": true}
+  },
+  {
+    "id": "bare-day-of-another-task",
+    "content": "棚卸表の提出は12日",
+    "news": "懇親会の案内は13日です。",
+    "matched": false
+  },
+  {
+    "id": "condition-moved-not-the-decision",
+    "content": "木曜に部材が入荷すれば金曜に出荷する",
+    "news": "部材の入荷は金曜に延期です。",
+    "matched": true,
+    "change": {"subject": "部材の入荷", "before": "木曜", "after": "金曜", "state": "moved", "main": false}
+  },
+  {
+    "id": "new-date-undecided",
+    "content": "棚卸しを12日の9時に始める",
+    "news": "棚卸しは延期になりました。新しい日程は未定です。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "12日9時", "after": "", "state": "undecided", "main": true}
+  },
+  {
+    "id": "undecided-is-about-another-event",
+    "content": "棚卸しを12日の9時に始める",
+    "news": "棚卸しは延期になりました。懇親会の日程は未定です。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "12日9時", "after": "", "state": "", "main": true}
+  },
+  {
+    "id": "called-off",
+    "content": "棚卸しを12日の9時に始める",
+    "news": "棚卸しは中止になりました。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "12日9時", "after": "", "state": "cancelled", "main": true}
+  },
+  {
+    "id": "former-date-only-in-the-news",
+    "content": "定期保守を行う",
+    "news": "定期保守は火曜14時から水曜10時に変更になりました。",
+    "matched": true,
+    "change": {"subject": "定期保守", "before": "火曜14時", "after": "水曜10時", "state": "moved", "main": true}
+  },
+  {
+    "id": "topic-already-applied",
+    "content": "新サイトの公開は4月10日13時",
+    "news": "新サイトの公開は4月10日の13時に延期します。",
+    "matched": false,
+    "applied": true
+  },
+  {
+    "id": "applied-date-with-another-real-change",
+    "content": "新サイトの公開は4月10日13時。社内説明会は4月8日15時。",
+    "news": "新サイトの公開は4月10日の13時に延期します。社内説明会は4月9日の10時に変更です。",
+    "matched": true,
+    "change": {"subject": "社内説明会", "before": "4月8日15時", "after": "4月9日10時", "state": "moved", "main": true}
   }
 ]

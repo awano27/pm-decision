@@ -25,6 +25,9 @@ class PremiseCheck(unittest.TestCase):
                 result = premise_check.compare(case, case["news"])
                 self.assertIs(result["matched"], case["matched"], result)
                 self.assertTrue(result["reason"])
+                self.assertIs(result["applied"], case.get("applied", False), result)
+                if "change" in case:
+                    self.assertEqual(result["change"], case["change"])
                 if not case["matched"]:
                     self.assertEqual(result["impact"], "")
                     continue
@@ -38,6 +41,12 @@ class PremiseCheck(unittest.TestCase):
                 for phrase in case.get("forbid", []):
                     self.assertNotIn(phrase, result["impact"])
                 self.assertNotRegex(result["impact"], "延期を決定|延期します|延期が確定|公開できません")
+
+    def test_change_is_quoted_from_the_decision_even_with_a_separate_assumption(self):
+        decision = {"content": "社内説明会を4月8日の15時に開く", "assumption": "資料の確認を総務が7日までに終える"}
+        result = premise_check.compare(decision, "社内説明会は4月9日の10時に変更になりました。")
+        self.assertEqual(result["premise"], decision["content"])
+        self.assertEqual((result["change"]["before"], result["change"]["after"]), ("4月8日15時", "4月9日10時"))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is optional for parity checks")
     def test_js_matches_python_including_quotes_and_explanation(self):
@@ -81,6 +90,26 @@ class ProjectTracking(unittest.TestCase):
 
     def save(self, hours=0, **kwargs):
         projects.save(self.out, "Lime", 1, now=self.now + timedelta(hours=hours), **kwargs)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is optional for browser checks")
+    def test_browser_reads_what_the_news_says_stays(self):
+        stays = {
+            "点検は15日に変わりました。報告書の期限は20日のままです。": ["報告書"],
+            "搬入は水曜に変わりました。請求書の締め切りは月末のままとします。": ["請求書の締め切り"],
+            "発表会は来月に延期です。会場の予約は変更なしです。": ["会場の予約"],
+            "説明会は来週に延びました。会場は第2会議室のままではありません。": [],
+            "設置は金曜になりました。配線工事の日程は今のままでよいか確認中です。": [],
+            "検査は来週に延期です。出荷日は15日のままになるとは限りません。": [],
+        }
+        script = premise_check.browser_source((ROOT / "web/premise.js").read_text(encoding="utf-8"))
+        script += "\nconst news = " + json.dumps(list(stays)) + ";\n"
+        script += "process.stdout.write(JSON.stringify(news.map(n => PremiseCheck.unchanged(n))));"
+        result = subprocess.run(["node", "-"], input=script, capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+        for (text, expected), actual in zip(stays.items(), json.loads(result.stdout)):
+            self.assertEqual(bool(actual), bool(expected), text)
+            for name in expected:
+                self.assertTrue(any(name in found for found in actual), (text, actual))
 
     def test_cli_explicit_tracking_of_completed_case_expires_after_local_day(self):
         before = self.approvals.read_bytes()

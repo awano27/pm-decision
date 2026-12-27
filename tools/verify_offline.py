@@ -142,6 +142,138 @@ def reply_flow(page, engine, shot):
     queues(page, [0, 0, 0])
 
 
+def reset_reply_inputs(page):
+    click(page, "消す")
+    confirm = page.locator("#confirm")
+    if confirm.is_visible():
+        click(confirm, "入力を消す")
+    expect(page.locator("#draft")).to_be_empty()
+
+
+def selection(page):
+    return tuple(page.evaluate("""() => { const d = document.getElementById('draft');
+        return [document.activeElement === d, d.value.slice(d.selectionStart,d.selectionEnd), d.selectionStart]; }"""))
+
+
+def repair_flow(page, shot):
+    """Each finding names the task and leads to the one occurrence that is wrong."""
+    source, draft = page.locator("#source"), page.locator("#draft")
+    result = page.locator("#result")
+    changes, confirms = result.locator(".finding-group.change li"), result.locator(".finding-group.confirm li")
+
+    def check(text, reply):
+        source.fill(text)
+        draft.fill(reply)
+        draft.press("Control+Enter")
+        expect(result).to_be_focused()
+        fit(page)
+
+    # The same day is written twice; only the first one is wrong.
+    original = "修正版は水曜までに共有してください。テスト結果の共有は金曜までにお願いします。"
+    reply = ("　白鳥様、お世話になっております。\n\n別件の集計表は共有済みです。\n"
+             "修正版は金曜までに、テスト結果は金曜までに共有します。\n\n\t以上、よろしくお願いします。 \n\n--\n青木  ")
+    fixed = reply.replace("金曜", "水曜", 1)
+    reset_reply_inputs(page)
+    check(original, reply)
+    # The unrelated "already shared" line is a second, separate point.
+    other = changes.filter(has_text="共有済み")
+    expect(changes).to_have_count(2)
+    change = changes.filter(has_text="水曜")
+    expect(change).to_have_count(1)
+    expect(change.locator(".job")).to_contain_text("修正版")
+    expect(change.locator(".aspect")).to_have_text("日時")
+    expect(change.locator(".delta span").first).to_have_text("水曜")
+    expect(change.locator(".delta b")).to_have_text("金曜")
+    expect(result.locator("h2")).to_contain_text("変わった点が%d件" % changes.count())
+    expect(confirms).to_have_count(2)
+    # Changes are listed above the neutral confirmations and above the full texts.
+    assert (result.locator(".finding-group.change").bounding_box()["y"]
+            < result.locator(".finding-group.confirm").bounding_box()["y"]
+            < result.locator(".result > .pair, .result > .full-texts").bounding_box()["y"])
+    expect(change.locator("em.hit").first).to_have_text("水曜")
+    assert change.locator("em.hit").last.evaluate("m=>m.previousSibling.textContent") == "修正版は"
+    # Nine lines fold the full text away, so the excerpt is checked inside the folded part.
+    mark = result.locator(".changed details mark").filter(has_text="金曜")
+    expect(mark).to_have_count(1)
+    assert mark.evaluate("m=>m.previousSibling.textContent").endswith("修正版は")
+    suggestion = result.locator(".suggestion").filter(has_text="変更後")
+    expect(suggestion.locator("del")).to_have_text("金曜")
+    expect(suggestion.locator("ins")).to_have_text("水曜")
+    expect(draft).to_have_value(reply)
+    shot("repair-same-day", result)
+    locate = change.get_by_role("button", name="返信欄で「金曜」を選ぶ", exact=True)
+    if page.viewport_size["width"] < 760:
+        assert locate.bounding_box()["height"] >= 44
+    locate.focus()
+    locate.press("Enter")
+    assert selection(page) == (True, "金曜", reply.index("金曜")), selection(page)
+    page.keyboard.insert_text("水曜")
+    expect(draft).to_have_value(fixed)
+    expect(result).to_be_hidden()
+    draft.press("Control+Enter")
+    expect(changes).to_have_count(1)
+    expect(other).to_have_count(1)
+    expect(confirms).to_have_count(2)
+    expect(result.locator("h2")).to_have_text("受け取った文章から変わった点が1件あります")
+    # Still comparable and restorable after adding a line of one's own.
+    draft.press("Control+End")
+    page.keyboard.insert_text("\n追伸です。")
+    click(page, "修正前と比較・復元")
+    compare = page.locator("#restore")
+    assert compare.locator("p.preserve").all_text_contents() == [fixed, fixed + "\n追伸です。"]
+    compare.locator("select").select_option("0")
+    assert compare.locator("p.preserve").all_text_contents() == [reply, fixed + "\n追伸です。"]
+    click(compare, "この原稿に戻す")
+    expect(draft).to_have_value(reply)
+    # The offered one-step repair changes the same single occurrence.
+    draft.press("Control+Enter")
+    click(result, "日付だけ直す")
+    expect(draft).to_have_value(fixed)
+    expect(changes).to_have_count(1)
+    expect(other).to_have_count(1)
+    expect(confirms).to_have_count(2)
+
+    # A shared predicate with the same words twice; only the second one is wrong.
+    original = "費用の見直しは決定済みです。納期の延長は未定です。"
+    reply = "費用の見直しは決定済み、納期の延長は決定済みとのこと、承知しました。"
+    second = reply.rindex("決定済み")
+    reset_reply_inputs(page)
+    check(original, reply)
+    expect(changes).to_have_count(1)
+    expect(changes.locator(".job")).to_contain_text("納期の延長")
+    expect(changes.locator(".aspect")).to_have_text("確度")
+    expect(changes.locator(".delta b")).to_have_text("決定済み")
+    mark = result.locator(".changed mark")
+    expect(mark).to_have_text("決定済み")
+    assert mark.evaluate("m=>m.previousSibling.textContent") == reply[:second]
+    assert changes.locator("em.hit").last.evaluate("m=>m.previousSibling.textContent") == reply[:second]
+    shot("repair-repeated-state", result)
+    click(changes, "返信欄で「決定済み」を選ぶ")
+    assert selection(page) == (True, "決定済み", second), selection(page)
+    page.keyboard.insert_text("未定")
+    expect(draft).to_have_value(reply[:second] + "未定" + reply[second + 4:])
+    draft.press("Control+Enter")
+    expect(result.locator(".findings li")).to_have_count(0)
+
+    # What could not be compared is kept apart from what changed, and is not counted as a change.
+    check("見積書は水曜日に提出します。発注書は金曜日に提出します。", "金曜日に提出します。")
+    expect(result.locator(".finding-group.unclear li")).to_have_count(1)
+    expect(result.locator(".finding-group.unclear h3")).to_have_text("比較できなかった箇所（1件）")
+    expect(changes).to_have_count(0)
+    expect(result.locator("h2")).to_have_text("未確認の内容があります")
+    shot("repair-unclear", result)
+
+    # In a long reply the field itself scrolls to the selected words.
+    long = "\n".join("連絡事項%dです。" % n for n in range(40))
+    reply = long + "\n納期の延長は決定済みです。\n" + long
+    check("納期の延長は未定です。", reply)
+    click(changes, "返信欄で「決定済み」を選ぶ")
+    assert selection(page)[1] == "決定済み"
+    assert draft.evaluate("d=>d.scrollTop") > 0
+    assert page.locator("textarea").count() == 4, "the measuring copy must not stay in the page"
+    reset_reply_inputs(page)
+
+
 def add_case(page, shot):
     click(page, "決定の見直し")
     past, news, result = page.locator("#past"), page.locator("#news"), page.locator("#comparison")
@@ -200,13 +332,13 @@ def add_case(page, shot):
             expect(advice.nth(i)).to_contain_text(label)
     expect(advice.nth(2).locator("textarea")).to_have_count(0)
     advice.first.locator("textarea").fill("日程の確認中です。補足は口頭でお伝えします。")
-    for action, expected in [("予定を維持", "訂正は不要"), ("別件", "連絡の変更はありません"),
-                             ("延期を決定", "訂正案"), ("確認中", "状況説明案")]:
+    for action, expected in [("自分の決定・約束はそのまま", "訂正は不要"), ("別件", "連絡の変更はありません"),
+                             ("自分の決定・約束の日時も変える", "訂正案"), ("確認中", "状況説明案")]:
         click(result, action)
         expect(result).to_contain_text(expected)
     expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
     advice.first.get_by_label("別の下書きとして残す").check()
-    advice.nth(1).get_by_label("元の下書きを更新する").check()
+    advice.nth(1).get_by_label("この文案で前の下書きを更新する").check()
     shot("review", result)
     click(advice.first, "文案をコピー")
     expect(advice.first).to_contain_text("コピーしました")
@@ -220,11 +352,11 @@ def add_case(page, shot):
     click(result, "判断を続ける")
     expect(advice).to_have_count(3)
     expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
-    click(result, "予定を維持")
+    click(result, "自分の決定・約束はそのまま")
     for item in [advice.first, advice.nth(1)]:
         proposal = item.locator("textarea").input_value()
         assert "維持" in proposal and "確認中" not in proposal and "お待ち" not in proposal
-        item.get_by_label("元の下書きを更新する").check()
+        item.get_by_label("この文案で前の下書きを更新する").check()
     result.get_by_label("判断の理由").fill("代替環境を利用")
     click(result, "この判断を記録")
     news.fill("QA環境の復旧は翌週に延期されます。")
@@ -248,9 +380,14 @@ def add_case(page, shot):
     queues(page, [1, 0, 0])
 
 
-def save_file(page, label):
+def save_file(page, label, include=False):
+    """Save, and answer the question that names the drafts the file would leave out."""
+    confirm = page.locator("#confirm")
     with page.expect_download() as event:
         click(page.locator("#data"), label)
+        if confirm.is_visible():
+            expect(confirm).to_contain_text("入っていません")
+            click(confirm, "含めて保存" if include else "含めずに保存")
     return event.value.path().read_text(encoding="utf-8")
 
 
@@ -262,7 +399,7 @@ def load_file(page, raw):
 
 
 def all_bodies(modal):
-    history = modal.locator(".draft-history summary")
+    history = modal.locator(".draft-history summary").first
     if history.is_visible():
         history.click()
     for checkbox in modal.locator(".body-options input:enabled").all():
@@ -306,13 +443,13 @@ def round_trip(page, url, shot):
     expect(page.locator("#target")).to_have_value("all")
     page.locator("#news").fill(NEWS + "。")
     click(page, "見直す決定を探す")
-    expect(page.locator("#comparison")).to_contain_text("記録済み（予定を維持）")
+    expect(page.locator("#comparison")).to_contain_text("記録済み（自分の決定・約束はそのまま）")
     page.locator("#news").fill("QA環境の復旧は金曜の夕方に変更します。")
     click(page, "見直す決定を探す")
     expect(page.locator("#comparison")).to_contain_text("見直し候補")
-    click(page.locator("#comparison"), "延期を決定")
+    click(page.locator("#comparison"), "自分の決定・約束の日時も変える")
     click(page.locator("#comparison"), "この判断を記録")
-    click(page.locator("#confirm"), "延期を記録")
+    click(page.locator("#confirm"), "変更・延期を記録")
     queues(page, [0, 0, 0])
     click(page.locator("#comparison"), "記録を開く")
     expect(page.locator(".record")).to_contain_text("延期決定")
@@ -437,7 +574,7 @@ def record_from_reply(page):
     click(page, "見直す決定を探す")
     click(page, "判断を続ける")
     expect(page.locator("#comparison")).to_contain_text(NEWS)
-    click(page, "予定を維持")
+    click(page, "自分の決定・約束はそのまま")
     click(page, "この判断を記録")
     click(page, "記録を開く")
     click(page, "期限を終了")
@@ -502,6 +639,7 @@ def run(browser, engine, width, height, offline, screenshots, system_clipboard=F
 
     try:
         page.goto(FILE)
+        repair_flow(page, shot)
         reply_flow(page, engine, shot)
         add_case(page, shot)
         round_trip(page, FILE, shot)

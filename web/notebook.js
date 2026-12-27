@@ -5,11 +5,11 @@ const Notebook = (() => {
   const format = 'kimeru-notebook';
   const maxBytes = 8 * 1024 * 1024;
   const states = {draft:'下書き', sent:'送信確認済み', unknown:'送信不明'};
-  const answers = {none:'追跡なし', waiting:'回答待ち', answered:'回答受領済み'};
-  const choices = {checking:'確認中', postponed:'延期を決定', kept:'予定を維持', unrelated:'別件'};
+  const answers = {none:'回答を待たない', waiting:'回答待ち', answered:'回答受領済み'};
+  const choices = {checking:'確認中', postponed:'自分の決定・約束の日時も変える', kept:'自分の決定・約束はそのまま', unrelated:'別件'};
   const edits = {edited:'記録を更新', replaced:'決定を置き換え', cancelled:'決定を取り消し', ended:'有効期限を終了'};
   const labels = {...choices, ...edits};
-  const statuses = {active:'有効', postponed:'延期決定', cancelled:'取り消し済み', ended:'期限終了'};
+  const statuses = {active:'有効', postponed:'変更・延期決定', cancelled:'取り消し済み', ended:'期限終了'};
 
   function today(now = new Date()) {
     return [now.getFullYear(), String(now.getMonth()+1).padStart(2,'0'), String(now.getDate()).padStart(2,'0')].join('-');
@@ -57,6 +57,8 @@ const Notebook = (() => {
     const answer = oneOf(c.answer, answers);
     requireThat(state === 'sent' || answer === 'none', '回答を追跡するには、まず送信履歴を確認してください。');
     const result = {to:string(c.to,true), text:contactText(c.text), state, done:yesNo(c.done), answer};
+    // The file says when a text was left out on purpose. Without this, it looks as if it was never written.
+    if (c.omitted !== undefined && yesNo(c.omitted) && !result.text) result.omitted = true;
     if (c.followup) result.followup = oneOf(c.followup, choices);
     if (c.reviewKey !== undefined) {
       requireThat(result.followup);
@@ -88,6 +90,16 @@ const Notebook = (() => {
     requireThat(!row.tracked || row.content, '追跡する決定を入力してください。');
     return row;
   }
+  const changeStates = {moved:'', cancelled:'取りやめ', undecided:'新しい日時は未定', '':'新しい日時の記載なし'};
+  // What the comparison found. The premise comes from the decision, the evidence from the news.
+  function changeFields(raw) {
+    const c = object(raw);
+    return {subject:string(c.subject,true), before:string(c.before), after:string(c.after), state:oneOf(c.state,changeStates),
+      main:yesNo(c.main), premise:string(c.premise), evidence:string(c.evidence)};
+  }
+  function changeText(change) {
+    return change.subject + '　' + (change.before || '変更前の日時は決定に記載なし') + ' → ' + (change.after || changeStates[change.state]);
+  }
   function logEntry(raw) {
     const e = object(raw);
     const item = {at:timestamp(e.at), action:oneOf(e.action,labels), reason:string(e.reason)};
@@ -96,7 +108,10 @@ const Notebook = (() => {
         requireThat(item.action === 'checking');
         item.progress = true;
       }
-      return {...item, key:reviewKey(e.key), news:string(e.news)};
+      const review = {...item, key:reviewKey(e.key), news:string(e.news)};
+      if (e.change !== undefined) review.change = changeFields(e.change);
+      if (e.unchanged !== undefined) review.unchanged = list(e.unchanged,name=>string(name,true));
+      return review;
     }
     return {...item, before:fields(e.before)};
   }
@@ -137,7 +152,7 @@ const Notebook = (() => {
     if (!row.content) return '連絡・約束';
     if (row.status !== 'active') return statuses[row.status];
     if (row.until && row.until < date) return '期限終了';
-    return row.tracked ? '追跡中' : '追跡なし';
+    return row.tracked ? '追跡中' : '見直しの対象外';
   }
   function title(row) {
     return row.content || row.promises[0]?.what || (row.contacts[0].to + 'への連絡');
@@ -223,6 +238,9 @@ const Notebook = (() => {
     }
     const event = logEntry({...review, action, at:new Date().toISOString()});
     if (event.progress && !event.reason) event.reason = previous.reason;
+    // The news itself may be missing from the file. What it changed is not.
+    if (!event.change && previous?.change) event.change = previous.change;
+    if (!event.unchanged && previous?.unchanged) event.unchanged = previous.unchanged;
     let updated = row;
     if (drafts.size) {
       requireThat(action !== 'unrelated');
@@ -253,33 +271,93 @@ const Notebook = (() => {
     }
     return [review.sort((a,b) => b.pending-a.pending),mine,waiting];
   }
-  function instructions(c, action, row, saved) {
+  // What to write where the texts do not say. Never leave a gap that reads as a finished sentence.
+  const blanks = {what:'（何が、いつからいつに変わったかを記入）', date:'（新しい日時を記入。未定ならその旨）'};
+  // The facts as far as the comparison found them. A new date never becomes a request to stop work.
+  function facts(change, wait = true) {
+    const {subject,before,after,state} = change;
+    const from = before ? before + 'から' : '';
+    if (state === 'moved') return subject + 'が、' + from + after + 'に変更になりました。';
+    const was = subject + (before ? '（' + before + '）' : '');
+    if (state === 'cancelled') return was + 'は取りやめになりました。';
+    if (state === 'undecided') return was + 'が延期になりました。新しい日時は未定です。' +
+      (wait ? '決まるまで、この日時に合わせた作業はいったんお待ちください。' : '');
+    return was + 'の日時が変更になりました。' + blanks.date;
+  }
+  // The change that someone reported and the person's own promises are two statements. "own" says
+  // which promises to this recipient stand, and why a text that keeps them would contradict the news.
+  function instructions(c, action, row, saved, change = null, told = false, own = {}) {
     if (action === 'unrelated') return null;
     if (c.state === 'unknown') return {label:'先に送信履歴を確認', text:'', hint:'送信の有無が分かるまで、再送や訂正を控えてください。'};
-    const topic = row.content.match(/公開|リリース|納品|出荷|移行|検収|提供開始/)?.[0] || '';
-    const schedule = topic ? topic + 'の予定' : '本件の予定';
+    const topic = !change?.main && row.content.match(/公開|リリース|納品|出荷|移行|検収|提供開始/)?.[0];
+    const schedule = topic ? topic + 'の予定' : 'こちらの予定';
     const sent = c.state === 'sent';
     const previous = saved || (!sent && c);
     if (previous?.followup === action && previous.text)
       return {label:'記録済みの下書き', hint:'前の文案です。今回の状況と合っているか確認してください。', text:previous.text};
+    const received = !told ? '' : (!change ? '変更の件' : change.subject + (change.state === 'moved'
+      ? 'を' + (change.before ? change.before + 'から' : '') + change.after + 'に変更する件'
+      : change.state === 'cancelled' ? 'を取りやめる件' : 'の日時変更の件')) + '、承知しました。' + (change ? '' : blanks.what);
+    const check = '対象と日時が合っているか確認し、（ ）が残っていれば書き換えてください。';
     if (action === 'kept') {
+      if (!sent && c.text && !c.followup) return {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。', text:c.text};
+      if (own.conflict) return {label:'文案は用意していません', text:'', blank:true, hint:own.conflict};
+      const kept = own.promises?.length ? '次の約束は、今の予定を維持します。\n' + own.promises.map(p=>'・' + p).join('\n')
+        : 'こちらで引き受けた作業は、今の予定を維持します。';
+      const text = (received || (change ? facts(change,false) : blanks.what)) + kept;
       return sent
-        ? {label:'状況説明案', hint:'変更がなければ訂正は不要です。必要な場合のみお使いください。',
-           text:schedule + 'は維持することにしました。'}
-        : {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。',
-           text:c.followup || !c.text ? schedule + 'は維持することにしました。' : c.text};
+        ? {label:'状況説明案', text, hint:'こちらの約束に変更がなければ訂正は不要です。必要な場合のみお使いください。' + check}
+        : {label:told ? '承知の返事' : '状況説明案', text, hint:'相手が知らせた変更と、こちらの約束を分けて書いています。' + check};
     }
     const changed = action === 'postponed';
-    if (sent) {
-      return changed
-        ? {label:'訂正案',hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。',
-           text:schedule + 'を変更し、延期することにしました。'}
-        : {label:'状況説明案', hint:'延期を決める前に、どの条件を伝えていたか確認してください。',
-           text:schedule + 'について、変更の影響を確認中です。'};
+    let text;
+    if (told) text = received + (changed ? '' : (change?.main ? '' : schedule + 'への') + '影響を確認しています。');
+    else if (!changed) {
+      text = change ? facts(change) + (change.main ? '影響を確認中です。' : schedule + 'への影響を確認中です。')
+        : schedule + 'について、変更の影響を確認中です。' + blanks.what;
+    } else if (!change) text = schedule + 'を変更することにしました。' + blanks.what;
+    else if (change.main) text = facts(change);
+    // The premise moved. The new date of the decision itself is not in either text.
+    else text = facts(change) + 'これに伴い、' + schedule + 'を変更することにしました。' + blanks.date;
+    if (told) return {label:'承知の返事',text,hint:'変更を知らせてきた相手への返事です。' + check};
+    if (sent) return changed
+      ? {label:'訂正案',text,hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。' + check}
+      : {label:'状況説明案',text,hint:'日時の変更や延期を決める前に、どの条件を伝えていたか確認してください。' + check};
+    return c.text ? {label:'下書きを保留・修正',text,hint:'元の下書きは送らず、必要なら次の文案に差し替えてください。' + check}
+      : {label:'状況説明案',text,hint:'まだ何も送っていない相手への文案です。' + check};
+  }
+
+  const role = '(?:チーム|グループ|事業部|部門|担当者?|窓口)';
+  const baseName = name => name.normalize('NFKC').replace(new RegExp('(?:' + role + '|さん|様|部|課|係)+$','u'),'');
+  const sameParty = (a,b) => baseName(a) === baseName(b);
+  // People and teams that a text names. Candidates to consider, never recipients by themselves.
+  // A list such as "…はX、…はY" gives each job its owner. One pair alone may as well be a date or a material.
+  function owners(text) {
+    const pair = /([^、，,はも]{1,30})は([一-龠々ァ-ヶーA-Za-z]{2,12})(?=[、，,]|(?:で|に)(?:お願|対応|進め|担当))/gu;
+    return text.split(/[。\n]/u).flatMap(sentence=>{
+      const listed = Array.from(sentence.matchAll(pair),([,task,name])=>({task:task.trim(),name}))
+        .filter(({name})=>!/[日曜時月週年分]|午前|午後|正午|未定/u.test(name));
+      return listed.length > 1 ? listed : [];
+    });
+  }
+  function parties(text) {
+    const found = new Map();
+    const pattern = new RegExp('[一-龠々ァ-ヶーA-Za-z0-9]{1,14}?' + role + '|[一-龠々ァ-ヶーA-Za-z]{2,14}?(?:さん|様)(?![々一-龠])|[一-龠々ァ-ヶーA-Za-z]{2,10}?部(?![一-龠々ァ-ヶー])','gu');
+    for (const [name] of text.matchAll(pattern)) {
+      const base = baseName(name);
+      if (!base || /^(?:客|皆|各|御?担当|貴社|弊社|一|全|別|同|両)$/u.test(base)) continue;
+      if (!found.has(base)) found.set(base,name);
     }
-    return {label:'下書きを保留・修正',hint:'元の下書きは送らず、必要なら次の文案に差し替えてください。',
-      text:(changed ? (topic || '本件') + 'の延期が決まりました。' : schedule + 'への影響を確認中です。') +
-        '日程に合わせた作業は、いったんお待ちください。'};
+    for (const {name} of owners(text)) if (!found.has(baseName(name))) found.set(baseName(name),name);
+    return [...found.values()];
+  }
+  // Whether the reason or the news itself says that this person brought the news.
+  function informedBy(name, reason, news) {
+    const base = baseName(name).replace(/[.*+?^$\{}()|[\]\\]/g,'\\$&');
+    if (!base) return false;
+    const who = base + '(?:' + role + '|部|課|係)?(?:の[^。、\\s]{1,10}?)?(?:さん|様)?';
+    return new RegExp(who + '(?:から|より)','u').test(reason.normalize('NFKC')) ||
+      new RegExp('(?:^|[。\\n])[^。\\n]{0,12}?' + who + '(?:です|でございます)[。\\n]','u').test(news.normalize('NFKC'));
   }
 
   function read(text) {
@@ -323,7 +401,7 @@ const Notebook = (() => {
       for (const e of row.history) {
         if (e.before) bodies(e.before,e.at);
         if (e.key) {
-          (e.progress ? groups.progress : groups.decisions).push([e.at,e.key,e.action,e.reason]);
+          (e.progress ? groups.progress : groups.decisions).push([e.at,e.key,e.action,e.reason,e.change && changeText(e.change)]);
           if (e.news) groups.other.push(['news',e.at,e.key,e.news]);
         }
       }
@@ -357,7 +435,10 @@ const Notebook = (() => {
         const keep = c.state === 'draft'
           ? options?.drafts?.has(draftKey(row,index,version)) === true
           : options?.past === true;
-        if (!keep) c.text = '';
+        if (!keep && c.text) {
+          c.text = '';
+          c.omitted = true;
+        }
       });
     }
     // Keep the old explicit "true" for full exports by existing callers.
@@ -365,7 +446,10 @@ const Notebook = (() => {
       filterBody(row,row);
       row.history.forEach((e,version) => {
         if (e.before) filterBody(row,e.before,version);
-        if (e.key && options?.news !== true) e.news = '';
+        if (e.key && options?.news !== true) {
+          e.news = '';
+          if (e.change) e.change.evidence = '';
+        }
       });
     }
     const text = JSON.stringify({format,version:1,records},null,2) + '\n';
@@ -386,7 +470,7 @@ const Notebook = (() => {
       line('受け取った文章',row.source);
       line('見直し期限',row.until);
       for (const c of row.contacts) {
-        line('連絡', [c.to,c.followup && choices[c.followup]+'後の連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
+        line('連絡', [c.to,c.followup && '「' + choices[c.followup] + '」を選んだときの連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
       }
       for (const p of row.promises) {
         line('約束',[p.done ? '完了' : '未完了', p.mine ? '自分が返す' : '',p.who,
@@ -399,6 +483,10 @@ const Notebook = (() => {
       describe(row);
       for (const e of row.history) {
         lines.push('', '### ' + (e.progress ? '確認中の経過' : labels[e.action]) + '　' + e.at, '');
+        if (e.change) line('変わったこと',changeText(e.change));
+        for (const name of e.unchanged || []) line('変わらないと書かれていること',name);
+        if (e.change) line('決定の側の根拠',e.change.premise);
+        if (e.change) line('新着の側の根拠',e.change.evidence);
         line('判断の理由',e.reason);
         line('新着',e.news);
         if (e.before) { lines.push('', '**変更前**', ''); describe(e.before); }
@@ -408,5 +496,5 @@ const Notebook = (() => {
     return lines.join('\n');
   }
   return {today,states,answers,choices,labels,create,edit,active,status,title,key,seen,pending,judge,queues,
-    outreach,instructions,read,draftKey,dump,markdown,maxBytes,ensureFits,replacementChanges};
+    outreach,instructions,changeText,owners,parties,sameParty,informedBy,read,draftKey,dump,markdown,maxBytes,ensureFits,replacementChanges};
 })();

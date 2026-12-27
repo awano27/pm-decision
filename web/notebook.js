@@ -9,6 +9,16 @@ const Notebook = (() => {
   const choices = {checking:'確認中', postponed:'自分の決定・約束の日時も変える', kept:'自分の決定・約束はそのまま', unrelated:'別件'};
   const edits = {edited:'記録を更新', replaced:'決定を置き換え', cancelled:'決定を取り消し', ended:'有効期限を終了'};
   const labels = {...choices, ...edits};
+  // A judgement with verdicts on promises is about the decision only, and is named that way.
+  const decisionChoices = {...choices, postponed:'自分の決定の日時も変える', kept:'自分の決定はそのまま'};
+  const choiceName = (action, judged) => (judged ? decisionChoices : choices)[action] || edits[action];
+  // Whether promises were judged apart from the decision when this draft was written. A replacement takes
+  // the key of a draft away; its judgement is then known by the choice the draft was written for.
+  const judgedApart = (row, c) => !!row?.history?.some(e=>e.tasks && e.key && (c.reviewKey ? e.key === c.reviewKey : e.action === c.followup));
+  // What the person decided about one promise. The record keeps it apart from the judgement of the decision.
+  const verdicts = {moved:'変える', kept:'そのまま', checking:'確認中', revised:'変更済み'};
+  // Only an open verdict can be closed by hand later.
+  const openVerdicts = {moved:verdicts.moved, checking:verdicts.checking};
   const statuses = {active:'有効', postponed:'変更・延期決定', cancelled:'取り消し済み', ended:'期限終了'};
 
   function today(now = new Date()) {
@@ -100,6 +110,71 @@ const Notebook = (() => {
   function changeText(change) {
     return change.subject + '　' + (change.before || '変更前の日時は決定に記載なし') + ' → ' + (change.after || changeStates[change.state]);
   }
+  // One rule, used wherever a verdict is read back, for which promise it is about: only while
+  // that promise is still as it was. An edited promise has been revised by its owner.
+  const identity = ['what','to','due','condition'];
+  const alikePromise = (a,b)=>identity.every(k=>a[k] === b[k]);
+  function snapshot(task, index, verdict) {
+    return {index,what:task.what,to:task.to,due:task.due,condition:task.condition,verdict};
+  }
+  const openAlike = (promises, t) => promises.flatMap((p,i)=>p.mine && !p.done && alikePromise(p,t) ? [i] : []);
+  // Maps the index of each open promise of mine to the saved verdict that is still about it.
+  // Promises alike in every field are one group: paired in order while their number is the same.
+  // With fewer left, which one is left cannot be told, so only a shared verdict stays.
+  function verdictsFor(promises, judged = []) {
+    const found = new Map();
+    for (const [n,t] of judged.entries()) {
+      if (judged.findIndex(other=>alikePromise(other,t)) !== n) continue;
+      const group = judged.filter(other=>alikePromise(other,t)).sort((a,b)=>a.index - b.index);
+      const open = openAlike(promises,t);
+      if (open.length === group.length || (open.length < group.length && group.every(other=>other.verdict === t.verdict)))
+        open.forEach((index,i)=>found.set(index,group[i]));
+    }
+    return found;
+  }
+  // The history has no identity for a promise, only the list before each edit. The editor removes
+  // promises, adds them at the end and changes them where they stand: none moves down. So through
+  // each edit, a promise that the edit left as it was is the one that reads the same, at its place
+  // or before it. One that the edit changed is the one at its place, unless the list got shorter:
+  // a removed promise moves the later ones up. It keeps its words and recipient, and no other
+  // promise has them: two such cannot be told apart. Gives that promise of mine as it stood in the
+  // first list and as it stands now, with its place now, or nothing where the lists do not say.
+  const asWritten = p=>JSON.stringify([...identity,'who','done','mine'].map(k=>p[k]));
+  function follow(lists, index) {
+    const then = lists[0][index];
+    if (!then) return null;
+    const named = p=>p.what === then.what && p.to === then.to;
+    let at = index;
+    for (const [n,list] of lists.entries()) {
+      if (n) {
+        const before = lists[n - 1], same = list.slice(0,at + 1).findIndex(p=>asWritten(p) === asWritten(before[at]));
+        at = same >= 0 ? same : list.length >= before.length ? at : -1;
+      }
+      if (at < 0 || !named(list[at]) || list.filter(named).length !== 1) return null;
+    }
+    const now = lists.at(-1)[at];
+    return then.mine && now.mine ? {then,now,at} : null;
+  }
+  // The person's conclusion on an open verdict. It is written where the verdict is, with what it was.
+  function settle(row, position, index) {
+    const tasks = row.history[position]?.tasks || [];
+    const entry = verdictsFor(row.promises,tasks).get(index);
+    requireThat(entry && entry.verdict in openVerdicts, '記録が更新されました。もう一度確認してください。');
+    const group = tasks.filter(t=>alikePromise(t,entry));
+    const closed = new Set(openAlike(row.promises,entry).length < group.length ? group : [entry]);
+    const settled = new Date().toISOString();
+    return {...row, history:row.history.map((e,i)=>i !== position ? e
+      : {...e, tasks:tasks.map(t=>closed.has(t) ? {...t,verdict:'kept',was:t.verdict,settled} : t)})};
+  }
+  function taskVerdict(raw) {
+    const t = object(raw);
+    requireThat(Number.isSafeInteger(t.index) && t.index >= 0);
+    const result = snapshot({what:string(t.what,true), to:string(t.to), due:string(t.due), condition:string(t.condition)},
+      t.index, oneOf(t.verdict,verdicts));
+    if (t.was === undefined && t.settled === undefined) return result;
+    requireThat(result.verdict === 'kept');
+    return {...result, was:oneOf(t.was,openVerdicts), settled:timestamp(t.settled)};
+  }
   function logEntry(raw) {
     const e = object(raw);
     const item = {at:timestamp(e.at), action:oneOf(e.action,labels), reason:string(e.reason)};
@@ -111,6 +186,17 @@ const Notebook = (() => {
       const review = {...item, key:reviewKey(e.key), news:string(e.news)};
       if (e.change !== undefined) review.change = changeFields(e.change);
       if (e.unchanged !== undefined) review.unchanged = list(e.unchanged,name=>string(name,true));
+      // Who brought the news, as the person chose it. Empty means nobody; absent means not chosen.
+      if (e.sender !== undefined) {
+        requireThat(typeof e.sender === 'string');
+        review.sender = string(e.sender);
+      }
+      if (e.tasks !== undefined) {
+        requireThat(item.action !== 'unrelated');
+        const tasks = list(e.tasks,taskVerdict);
+        // No verdict and an empty list mean the same. Records without own promises stay as they were.
+        if (tasks.length) review.tasks = tasks;
+      }
       return review;
     }
     return {...item, before:fields(e.before)};
@@ -259,7 +345,8 @@ const Notebook = (() => {
       }
       updated = edit(row,{...row,contacts},'edited','見直し後の下書きを記録');
     }
-    if (event.progress && updated === row && event.reason === previous.reason) return row;
+    if (event.progress && updated === row && event.reason === previous.reason && event.sender === previous.sender &&
+      JSON.stringify(event.tasks) === JSON.stringify(previous.tasks)) return row;
     return {...updated, status:action === 'postponed' ? 'postponed' : row.status, history:[...updated.history,event]};
   }
   function queues(rows, date = today()) {
@@ -284,44 +371,97 @@ const Notebook = (() => {
       (wait ? '決まるまで、この日時に合わせた作業はいったんお待ちください。' : '');
     return was + 'の日時が変更になりました。' + blanks.date;
   }
-  // The change that someone reported and the person's own promises are two statements. "own" says
-  // which promises to this recipient stand, and why a text that keeps them would contradict the news.
+  // Before the person says otherwise, nothing is assumed to stand or to move. A date that was corrected
+  // after the news was judged is a fact of the record, and so is what the news says stays.
+  const defaultVerdict = (effect, corrected) => corrected ? 'revised' : effect.stays ? 'kept' : 'checking';
+  const promiseHeads = {kept:'次の約束は、今の予定を維持します。', moved:'次の約束は、日時を変更します。',
+    revised:'次の約束は、日時を変更しました。', checking:'次の約束は、影響を確認中です。'};
+  const unnamedWork = 'こちらで引き受けた作業は、今の予定を維持します。';
+  // Promises are always named, grouped by what was decided about each.
+  function promiseBlocks(tasks) {
+    return Object.entries(promiseHeads).flatMap(([verdict,head])=>{
+      const lines = tasks.filter(t=>t.verdict === verdict).map(t=>'・' + t.name + (verdict === 'moved' ? blanks.date : ''));
+      return lines.length ? [head,...lines] : [];
+    }).join('\n');
+  }
+  // A recorded text is the person's own, unless a line the tool wrote now says something that was not
+  // decided. "judged" holds the promises as they were judged when the text was recorded: a line that
+  // names one of them, which is no longer open as it was (edited, completed or deleted), makes the text
+  // outdated too. Words after the name, such as a date filled in, are the person's own, and so is a
+  // line that names no promise the record knows.
+  function outdated(text, {tasks = [], allKept = true, nameOf}, judged = []) {
+    if (!allKept && text.includes(unnamedWork)) return true;
+    const then = nameOf ? judged.map(t=>nameOf(t,t.verdict)) : [];
+    let said = '';
+    for (const line of text.split(/\r?\n/u)) {
+      const head = Object.keys(promiseHeads).find(verdict=>line.endsWith(promiseHeads[verdict]));
+      if (head) { said = head; continue; }
+      // Another sentence ends the list. A later list of the person's own names no promise.
+      if (!line.startsWith('・')) { if (line.trim()) said = ''; continue; }
+      if (!said) continue;
+      const name = line.slice(1).replace(blanks.date,'');
+      // The longest name that fits is the promise the line is about. A promise as it was judged that
+      // fits further than any open one is what the line speaks of, and it is not open as it was.
+      const fits = tasks.filter(t=>name.startsWith(t.name)), length = Math.max(0,...fits.map(t=>t.name.length));
+      if (then.some(was=>was.length > length && name.startsWith(was))) return true;
+      if (fits.length && fits.filter(t=>t.name.length === length).every(t=>t.verdict !== said)) return true;
+    }
+    return false;
+  }
+  // The change that someone reported and the person's own promises are two statements. "own" holds
+  // the promises that concern this recipient with their verdicts, and whether every promise stands.
   function instructions(c, action, row, saved, change = null, told = false, own = {}) {
     if (action === 'unrelated') return null;
     if (c.state === 'unknown') return {label:'先に送信履歴を確認', text:'', hint:'送信の有無が分かるまで、再送や訂正を控えてください。'};
+    const tasks = own.tasks || [];
     const topic = !change?.main && row.content.match(/公開|リリース|納品|出荷|移行|検収|提供開始/)?.[0];
     const schedule = topic ? topic + 'の予定' : 'こちらの予定';
     const sent = c.state === 'sent';
     const previous = saved || (!sent && c);
-    if (previous?.followup === action && previous.text)
+    const judged = row.history?.flatMap(e=>e.tasks && (!previous?.reviewKey || e.key === previous.reviewKey) ? e.tasks : []) || [];
+    if (previous?.followup === action && previous.text && !outdated(previous.text,own,judged))
       return {label:'記録済みの下書き', hint:'前の文案です。今回の状況と合っているか確認してください。', text:previous.text};
     const received = !told ? '' : (!change ? '変更の件' : change.subject + (change.state === 'moved'
       ? 'を' + (change.before ? change.before + 'から' : '') + change.after + 'に変更する件'
       : change.state === 'cancelled' ? 'を取りやめる件' : 'の日時変更の件')) + '、承知しました。' + (change ? '' : blanks.what);
     const check = '対象と日時が合っているか確認し、（ ）が残っていれば書き換えてください。';
+    const reply = text => ({label:'承知の返事',text,hint:'変更を知らせてきた相手への返事です。' + check});
+    const original = !sent && c.text && !c.followup;
+    // A date that was already changed corrects whatever was sent before, under any choice.
+    const corrected = tasks.some(t=>t.verdict === 'revised');
+    const correction = text => ({label:'訂正案',text,hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。' + check});
     if (action === 'kept') {
-      if (!sent && c.text && !c.followup) return {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。', text:c.text};
+      if (original && tasks.every(t=>t.verdict === 'kept'))
+        return {label:'下書きを再確認', hint:'日付・条件を確かめてから、ご自身で送信してください。', text:c.text};
       if (own.conflict) return {label:'文案は用意していません', text:'', blank:true, hint:own.conflict};
-      const kept = own.promises?.length ? '次の約束は、今の予定を維持します。\n' + own.promises.map(p=>'・' + p).join('\n')
-        : 'こちらで引き受けた作業は、今の予定を維持します。';
+      const kept = tasks.length ? promiseBlocks(tasks) : own.allKept === false ? '' : unnamedWork;
       const text = (received || (change ? facts(change,false) : blanks.what)) + kept;
+      if (sent && corrected && !told) return correction(text);
       return sent
         ? {label:'状況説明案', text, hint:'こちらの約束に変更がなければ訂正は不要です。必要な場合のみお使いください。' + check}
-        : {label:told ? '承知の返事' : '状況説明案', text, hint:'相手が知らせた変更と、こちらの約束を分けて書いています。' + check};
+        : {label:told ? '承知の返事' : original ? '下書きを保留・修正' : '状況説明案', text,
+          hint:'相手が知らせた変更と、こちらの約束を分けて書いています。' + check};
     }
     const changed = action === 'postponed';
+    // Do not ask anyone to wait for a date while saying that a promise to them stands or has its new date.
+    const wait = !tasks.some(t=>t.verdict === 'kept' || t.verdict === 'revised');
+    // A premise moved and the decision's own date did not: what was decided needs its own sentence.
+    const premise = !!change && !change.main;
     let text;
-    if (told) text = received + (changed ? '' : (change?.main ? '' : schedule + 'への') + '影響を確認しています。');
+    if (tasks.length && !premise) text = received || (change ? facts(change,wait) : blanks.what);
+    else if (told) text = received + (changed ? '' : (change?.main ? '' : schedule + 'への') + '影響を確認しています。');
     else if (!changed) {
-      text = change ? facts(change) + (change.main ? '影響を確認中です。' : schedule + 'への影響を確認中です。')
+      text = change ? facts(change,wait) + (change.main ? '影響を確認中です。' : schedule + 'への影響を確認中です。')
         : schedule + 'について、変更の影響を確認中です。' + blanks.what;
     } else if (!change) text = schedule + 'を変更することにしました。' + blanks.what;
-    else if (change.main) text = facts(change);
+    else if (change.main) text = facts(change,wait);
     // The premise moved. The new date of the decision itself is not in either text.
-    else text = facts(change) + 'これに伴い、' + schedule + 'を変更することにしました。' + blanks.date;
-    if (told) return {label:'承知の返事',text,hint:'変更を知らせてきた相手への返事です。' + check};
-    if (sent) return changed
-      ? {label:'訂正案',text,hint:'前回の連絡に日程が含まれていたか確認し、必要な場合だけ訂正してください。' + check}
+    else text = facts(change,wait) + 'これに伴い、' + schedule + 'を変更することにしました。' + blanks.date;
+    text += promiseBlocks(tasks);
+    if (told) return reply(text);
+    // An earlier message may need correcting unless every promise to this recipient stands.
+    const moves = premise || !tasks.length || tasks.some(t=>t.verdict !== 'kept');
+    if (sent) return corrected || (changed && moves) ? correction(text)
       : {label:'状況説明案',text,hint:'日時の変更や延期を決める前に、どの条件を伝えていたか確認してください。' + check};
     return c.text ? {label:'下書きを保留・修正',text,hint:'元の下書きは送らず、必要なら次の文案に差し替えてください。' + check}
       : {label:'状況説明案',text,hint:'まだ何も送っていない相手への文案です。' + check};
@@ -401,7 +541,7 @@ const Notebook = (() => {
       for (const e of row.history) {
         if (e.before) bodies(e.before,e.at);
         if (e.key) {
-          (e.progress ? groups.progress : groups.decisions).push([e.at,e.key,e.action,e.reason,e.change && changeText(e.change)]);
+          (e.progress ? groups.progress : groups.decisions).push([e.at,e.key,e.action,e.reason,e.change && changeText(e.change),e.tasks,e.sender]);
           if (e.news) groups.other.push(['news',e.at,e.key,e.news]);
         }
       }
@@ -461,6 +601,7 @@ const Notebook = (() => {
     const lines = ['# Kimeru の記録',''];
     const escape = text => text.replace(/[\\\x60*_[\]{}()#+.!|~<>$&=-]/g,'\\$&').replace(/[\r\n]+/g,' ');
     const line = (name,value) => { if (value) lines.push('- **' + name + '**　' + escape(value)); };
+    let owner = null;
     function describe(row) {
       line('案件',row.project);
       line('決定',row.content);
@@ -470,7 +611,7 @@ const Notebook = (() => {
       line('受け取った文章',row.source);
       line('見直し期限',row.until);
       for (const c of row.contacts) {
-        line('連絡', [c.to,c.followup && '「' + choices[c.followup] + '」を選んだときの連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
+        line('連絡', [c.to,c.followup && '「' + choiceName(c.followup,judgedApart(owner,c)) + '」を選んだときの連絡',states[c.state],c.done ? '作業完了' : '作業未完了',answers[c.answer],c.text].filter(Boolean).join(' ・ '));
       }
       for (const p of row.promises) {
         line('約束',[p.done ? '完了' : '未完了', p.mine ? '自分が返す' : '',p.who,
@@ -479,14 +620,19 @@ const Notebook = (() => {
     }
     for (const [i,row] of rows.entries()) {
       lines.push('## ' + (i+1) + '　' + status(row),'');
+      owner = row;
       line('記録日時',row.created);
       describe(row);
       for (const e of row.history) {
-        lines.push('', '### ' + (e.progress ? '確認中の経過' : labels[e.action]) + '　' + e.at, '');
+        lines.push('', '### ' + (e.progress ? '確認中の経過' : choiceName(e.action,e.tasks)) + '　' + e.at, '');
         if (e.change) line('変わったこと',changeText(e.change));
         for (const name of e.unchanged || []) line('変わらないと書かれていること',name);
         if (e.change) line('決定の側の根拠',e.change.premise);
         if (e.change) line('新着の側の根拠',e.change.evidence);
+        for (const t of e.tasks || []) line('約束の判断',
+          [verdicts[t.verdict],t.what,t.to && t.to + 'へ',t.due && '期限 ' + t.due,
+            t.was && '「' + verdicts[t.was] + '」から変更 ' + t.settled].filter(Boolean).join(' ・ '));
+        line('知らせてきた相手',e.sender);
         line('判断の理由',e.reason);
         line('新着',e.news);
         if (e.before) { lines.push('', '**変更前**', ''); describe(e.before); }
@@ -495,6 +641,7 @@ const Notebook = (() => {
     }
     return lines.join('\n');
   }
-  return {today,states,answers,choices,labels,create,edit,active,status,title,key,seen,pending,judge,queues,
+  return {today,states,answers,choices,choiceName,judgedApart,labels,verdicts,defaultVerdict,snapshot,verdictsFor,follow,settle,outdated,create,edit,active,status,title,key,
+    latest,seen,pending,judge,queues,
     outreach,instructions,changeText,owners,parties,sameParty,informedBy,read,draftKey,dump,markdown,maxBytes,ensureFits,replacementChanges};
 })();

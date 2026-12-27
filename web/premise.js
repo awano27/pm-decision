@@ -80,13 +80,17 @@ const PremiseCheck = (() => {
   }
 
   // Mirrors _names to _named_change in kimeru/premise_check.py. The shared examples compare both.
+  // The links between the words of a name are kept for the page only: sameThing reads them.
   function names(bare) {
     const found = [];
     for (const m of bare.matchAll(all.named)) {
       const label = m[1].replace(rx.caption, "");
-      const words = m[1].replace(rx.plan, "").split(rx.link).filter(w => w && w.replace(rx.plan, ""));
-      if (words.length) found.push({ head: words.at(-1), about: words.slice(0, -1), object: m[2] === "を", at: m.index,
-        label: label || words.at(-1) });
+      // Each word with the link after it: a word for the schedule is taken off with its own link.
+      const stem = m[1].replace(rx.plan, ""), joins = stem.match(all.link) || [];
+      const kept = stem.split(rx.link).map((w, i) => [w, joins[i] || ""]).filter(([w]) => w && w.replace(rx.plan, ""));
+      const words = kept.map(([w]) => w);
+      if (words.length && !(words.length === 1 && rx.manner.test(m[1] + (m[2] || "")))) found.push({ head: words.at(-1), about: words.slice(0, -1), object: m[2] === "を", at: m.index,
+        label: label || words.at(-1), links: kept.slice(0, -1).map(([, link]) => link) });
     }
     return found;
   }
@@ -359,6 +363,20 @@ const PremiseCheck = (() => {
   // Names that a sentence is about. A noun phrase on its own counts as one.
   const about = value => names(text(value).replace(all.when, "|") + "は");
   const sameName = (a, b) => sameTask(a, b, "", "");
+  // Whether two labels name one thing: the same name once the words for its schedule are taken off.
+  // A name may leave out の, or the particle before it ("設備点検" for "設備の点検", "本社の報告" for
+  // "本社への報告"). Where each has a の that the other lacks ("課長代理の面談", "課長の代理面談"), or the
+  // particles differ ("本社への報告", "本社からの報告"), they are other things.
+  // Nothing is guessed here, unlike where news is matched to a decision: a longer name, or one with
+  // another qualifier, is another thing.
+  const spelled = name => [...name.about, name.head].join("");
+  // Where の joins the words of a name: the number of letters before it, and the particle before it if
+  // the name has one there. より says the same as から.
+  const joints = name => name.about.map((_, i) => [name.about.slice(0, i + 1).join("").length,
+    name.links[i].slice(0, -1).replace("より", "から")]);
+  const within = (few, many) => few.every(([at, by]) => many.some(([place, other]) => place === at && (!by || !other || by === other)));
+  const sameThing = (a, b) => a === b || about(a).slice(0, 1).some(x => about(b).slice(0, 1).some(y =>
+    spelled(x) === spelled(y) && (within(joints(x), joints(y)) || within(joints(y), joints(x)))));
   const sentences = value => value.split(rx.sentence).map(s => s.trim()).filter(Boolean);
   // Whether the text is mainly about the named thing, or only mentions it by its full name.
   function concerns(label, value) {
@@ -473,5 +491,5 @@ const PremiseCheck = (() => {
   }
 
   return { compare, repeats, order, stated, redated, covers, concerns, mentions, anchored, shifts,
-    unchanged, unlisted, facts, conditions, recipients, related };
+    unchanged, unlisted, facts, conditions, recipients, related, sameThing };
 })();

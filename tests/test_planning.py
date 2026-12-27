@@ -31,8 +31,10 @@ class PlanningTests(TestCase):
             if it["status"] == "approved":
                 it["work"] = {"state":state, "owner":owner, "due":str(self.now.date()+timedelta(days=offset))}
             self.items[str(n)] = it
+        # Asked earlier today. Before 3:00, three hours ago is the day before, and on a weekday that question is due a reminder.
+        asked = max(self.now-timedelta(hours=3), self.now.replace(hour=0, minute=0, second=0))
         self.items["2"]["waiting"] = {"chat_id":self.items["2"]["record"]["event"]["chat_id"],
-                                      "since":(self.now-timedelta(hours=3)).isoformat()}
+                                      "since":asked.isoformat()}
         self.items["8"]["held_until"] = (self.now + timedelta(days=2)).replace(tzinfo=None).isoformat()
         write_items(self.out, self.items)
         projects.save(self.out, "Atlas", 1, decision="移行を延期", reason="予算の再確認", now=self.now-timedelta(hours=1))

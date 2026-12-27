@@ -841,9 +841,14 @@ def demo_day_two(p, raw, shot):
     expect(modal.get_by_label("送信状況")).to_have_value("draft")
     click(modal, "変更を記録")
     expect(out.locator(".advice-item")).to_have_count(1)
-    click(out, "自分の決定・約束の日時も変える")
+    click(out, "自分の決定の日時も変える")
     expect(out.get_by_label("営業への文案")).to_be_visible()
     out.get_by_label("判断の理由").fill("営業からの連絡")
+    # Nothing is announced as changed. Which promises move, and that the minutes stay, only the person knows.
+    expect(out.locator(".effects .verdict [aria-pressed=true]")).to_have_text(["確認中"] * 3)
+    for i in range(2):
+        out.locator(".effects .verdict").nth(i).locator("button[value=moved]").click()
+    out.get_by_role("group", name="約束の判断　議事録を配る").get_by_role("button", name="そのまま").click()
     tall(p)
     shot(p, "moved-demo", out)
     click(out, "この判断を記録")
@@ -1070,7 +1075,10 @@ def round_day_two(p, case, raw, shot):
     # Others named in the original are candidates, and nobody is added by itself.
     expect(out.locator(".candidates")).to_contain_text("ほかに関係しそうな相手")
     expect(out.locator(".advice-item")).to_have_count(0)
-    click(out, "自分の決定・約束の日時も変える")
+    click(out, "自分の決定の日時も変える")
+    # The person says that the promises tied to the old date move.
+    for move in out.locator(".effects p.likely + ul button[value=moved]").all():
+        move.click()
     reason = out.get_by_label("判断の理由")
     reason.fill(case["to"] + "から変更の連絡があったため")
     for to in (case["to"], case["other"]):
@@ -1080,7 +1088,7 @@ def round_day_two(p, case, raw, shot):
         expect(modal).to_be_hidden()
         expect(confirm).to_be_hidden()
         # The judgement and the reason survive adding a contact.
-        expect(out.get_by_role("button", name="自分の決定・約束の日時も変える")).to_have_attribute("aria-pressed", "true")
+        expect(out.get_by_role("button", name="自分の決定の日時も変える")).to_have_attribute("aria-pressed", "true")
         expect(reason).to_have_value(case["to"] + "から変更の連絡があったため")
     for to, told in ((case["to"], True), (case["other"], False)):
         text = out.get_by_label(to + "への文案").input_value()
@@ -1099,7 +1107,7 @@ def round_day_two(p, case, raw, shot):
     shot(p, case["name"] + "-moved", out)
     # Leaving names what would be lost.
     p.locator('[data-page="records"]').click()
-    expect(confirm).to_contain_text("自分の決定・約束の日時も変える")
+    expect(confirm).to_contain_text("自分の決定の日時も変える")
     expect(confirm).to_contain_text(case["other"])
     click(confirm, "キャンセル")
     click(out, "この判断を記録")
@@ -1201,6 +1209,173 @@ def other_card_survives(p):
         expect(cards.nth(i).get_by_label("判断の理由")).to_have_value("理由%d" % i)
 
 
+def judge_promise(out, what, verdict):
+    out.get_by_role("group", name="約束の判断　" + what).get_by_role("button", name=verdict).click()
+
+
+PANEL = dict(
+    decision="説明会は9月10日の10時から。展示パネルの原稿は9月5日に提出する",
+    news="説明会は9月17日の13時に延期になりました。展示パネルの原稿の締め切りは変わりません。",
+    venue="会場の予約を確認する", panel="展示パネルの原稿を出す", list="受付の名簿を作る", theirs="配布物を印刷する")
+
+
+def verdicts_are(out, venue, panel, roster):
+    for what, verdict in ((PANEL["venue"], venue), (PANEL["panel"], panel), (PANEL["list"], roster)):
+        expect(out.get_by_role("group", name="約束の判断　" + what).locator("[aria-pressed=true]")).to_have_text(verdict)
+
+
+def each_promise(tab, shot):
+    """Every promise has its own verdict. Drafts name them, and the file and the follow-up list keep them."""
+    p = tab(11)
+    out, modal, confirm = p.locator("#comparison"), p.locator("#editor"), p.locator("#confirm")
+    p.locator('[data-page="records"]').click()
+    click(p, "記録を追加")
+    modal.get_by_label("決定したこと").fill(PANEL["decision"])
+    modal.get_by_label("この決定を見直しの対象にする").check()
+    for what, to, due in ((PANEL["venue"], "総務", "9月10日10時"), (PANEL["panel"], "総務", "9月5日"),
+                          (PANEL["list"], "", ""), (PANEL["theirs"], "総務", "")):
+        click(modal, "約束を追加")
+        task = modal.locator(".subforms fieldset").last
+        task.get_by_label("何をするか").fill(what)
+        task.get_by_label("誰に").fill(to)
+        task.get_by_label("いつまでに").fill(due)
+        if what == PANEL["theirs"]:
+            task.get_by_label("自分が返す").uncheck()
+    for to in ("総務", "広報"):
+        click(modal, "連絡先を追加")
+        modal.get_by_label("相手（必須）").last.fill(to)
+    click(modal, "このタブに記録")
+    compare_news(p, PANEL["news"])
+    expect(out.locator(".effects li")).to_have_count(4)
+    expect(out.locator(".effects li", has_text=PANEL["theirs"]).locator("button")).to_have_count(0)
+    office, press = out.get_by_label("総務への文案"), out.get_by_label("広報への文案")
+    question = "知らされた変更を受けて、自分の決定をどう扱いますか？"
+    bulk = out.get_by_role("group", name=question, exact=True)
+    expect(out.get_by_role("heading", name=question)).to_be_visible()
+    expect(out).to_contain_text("約束は、上の「記録した約束との関係」で選んだとおりに扱います。")
+    expect(bulk.get_by_role("button")).to_have_text(["確認中", "自分の決定の日時も変える", "自分の決定はそのまま", "別件"])
+
+    def choose(label):
+        bulk.get_by_role("button", name=label).click()
+
+    # Defaults follow what the news says about each promise. The overall choice changes none of them.
+    for label in ("自分の決定の日時も変える", "自分の決定はそのまま", "確認中"):
+        choose(label)
+        verdicts_are(out, "確認中", "そのまま", "確認中")
+        expect(out.locator(".choice-effect")).not_to_contain_text("約束")
+        for draft in (office, press):
+            text = draft.input_value()
+            assert PANEL["list"] in text and PANEL["theirs"] not in text and "引き受けた作業" not in text, text
+        assert PANEL["venue"] in office.input_value() and PANEL["panel"] in office.input_value()
+        assert PANEL["venue"] not in press.input_value() and PANEL["panel"] not in press.input_value()
+    # A verdict set by hand outlives the bulk choice.
+    judge_promise(out, PANEL["venue"], "変える")
+    judge_promise(out, PANEL["list"], "確認中")
+    for label in ("自分の決定はそのまま", "確認中", "自分の決定の日時も変える"):
+        choose(label)
+        verdicts_are(out, "変える", "そのまま", "確認中")
+    expect(press).to_have_value(re.compile("次の約束は、影響を確認中です。\\n・" + PANEL["list"] + "$"))
+    expect(office).to_have_value(re.compile(
+        "次の約束は、今の予定を維持します。\\n・" + PANEL["panel"] + "[^\\n]*\\n次の約束は、日時を変更します。\\n・" + PANEL["venue"] +
+        "[^\\n]*（新しい日時を記入。未定ならその旨）\\n次の約束は、影響を確認中です。\\n・" + PANEL["list"] + "$"))
+    # Asked once, kept across the choices, and the others are told the change.
+    sender = out.get_by_label("この変更を知らせてきた相手")
+    expect(sender).to_have_value("")
+    sender.select_option("総務")
+    for label in ("自分の決定はそのまま", "確認中", "自分の決定の日時も変える"):
+        choose(label)
+        expect(sender).to_have_value("総務")
+        expect(office).to_have_value(re.compile("件、承知しました。次の約束は"))
+        expect(press).to_have_value(re.compile("^説明会が、"))
+    # An edited draft is left alone, and the card says so.
+    choose("確認中")
+    press.fill(press.input_value() + "\nよろしくお願いします。")
+    own = press.input_value()
+    judge_promise(out, PANEL["list"], "そのまま")
+    expect(press).to_have_value(own)
+    expect(out.locator(".advice-item").nth(1)).to_contain_text("編集した文案はそのままです。")
+    expect(office).to_have_value(re.compile("・" + PANEL["list"]))
+    judge_promise(out, PANEL["list"], "確認中")
+    judge_promise(out, PANEL["venue"], "確認中")
+    # Editing the contacts rebuilds the card with the same answers.
+    click(out, "連絡先を編集")
+    click(modal, "変更を記録")
+    expect(sender).to_have_value("総務")
+    verdicts_are(out, "確認中", "そのまま", "確認中")
+    expect(press).to_have_value(own)
+    for item in out.locator(".advice-item").all():
+        item.get_by_label("この文案を下書きとして記録する").check()
+    tall(p)
+    shot(p, "each-promise", out)
+    click(out, "この判断を記録")
+    expect(out.locator(".recorded-verdicts li")).to_have_count(3)
+    click(p, "保存・読込")
+    p.locator("#data").get_by_label("すべて選択").check()
+    raw = save_file(p, "JSONを保存", include=True)
+    p.close()
+    row, = json.loads(raw)["records"]
+    entry = next(e for e in reversed(row["history"]) if e.get("key"))
+    assert [(t["index"], t["what"], t["verdict"]) for t in entry["tasks"]] == [
+        (0, PANEL["venue"], "checking"), (1, PANEL["panel"], "kept"), (2, PANEL["list"], "checking")], entry
+
+    p = tab()
+    out, modal, confirm = p.locator("#comparison"), p.locator("#editor"), p.locator("#confirm")
+    load_file(p, raw)
+    record = p.locator(".record")
+    record.locator("summary").first.click()
+    note = record.locator(".stale, .related.open")
+    expect(record.locator(".related.open .line-item")).to_have_count(2)
+    expect(record.locator(".related.open")).to_contain_text(PANEL["venue"])
+    expect(record.locator(".note .stale")).to_have_count(0)
+    expect(note.filter(has_text=PANEL["panel"])).to_have_count(0)
+    expect(record.locator(".recorded-verdicts li").first).to_have_text("確認中　" + PANEL["venue"])
+    # The open judgement continues from the recorded verdicts, including the one set by hand.
+    record.get_by_role("button", name="判断を続ける").click()
+    verdicts_are(out, "確認中", "そのまま", "確認中")
+    save = out.get_by_role("button", name="確認中の経過を追記")
+    expect(save).to_be_disabled()
+    judge_promise(out, PANEL["venue"], "変える")
+    expect(save).to_be_enabled()
+    # The recorded draft no longer agrees with the verdict, so a new one is offered beside it.
+    office = out.get_by_label("総務への文案")
+    expect(office).to_have_value(re.compile("次の約束は、日時を変更します。\\n・" + PANEL["venue"]))
+    expect(out.locator(".advice-item").first).to_contain_text("前回の下書き（未送信）")
+    # Concluding: what was still open follows the conclusion, what was decided stays.
+    out.get_by_role("group", name=question, exact=True).get_by_role("button", name="自分の決定はそのまま").click()
+    verdicts_are(out, "変える", "そのまま", "確認中")
+    judge_promise(out, PANEL["list"], "そのまま")
+    click(out, "この判断を記録")
+    stale = out.locator(".stale")
+    expect(stale.locator(".line-item")).to_have_count(1)
+    expect(stale).to_contain_text("期限も見直してください（1件の約束）")
+    expect(stale).to_contain_text(PANEL["venue"])
+    expect(stale.get_by_role("button", name="この約束を開いて直す")).to_have_count(1)
+    expect(out.locator(".related")).to_have_count(0)
+    shot(p, "each-promise-after", out)
+    # Replacing the decision with the reported date is the same change. The verdicts still answer it.
+    p.locator('[data-page="records"]').click()
+    record = p.locator(".record")
+    if not record.evaluate("e=>e.open"):
+        record.locator("summary").first.click()
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("説明会は9月17日の13時から。展示パネルの原稿は9月5日に提出する")
+    click(modal, "変更を記録")
+    record = p.locator(".record[open]")
+    expect(record.locator(".stale .line-item")).to_have_count(1)
+    # The other person's promise has no verdict, so the replaced decision lists it under the ordinary rules.
+    expect(record.locator(".related .line-item")).to_have_count(1)
+    expect(record.locator(".related")).to_contain_text(PANEL["theirs"])
+    record.locator(".stale").get_by_role("button", name="この約束を開いて直す").click()
+    due = modal.get_by_label("いつまでに").first
+    expect(due).to_be_focused()
+    expect(due).to_have_value("9月10日10時")
+    due.fill("9月17日13時")
+    click(modal, "変更を記録")
+    expect(p.locator(".record[open] .stale")).to_have_count(0)
+    isolated(p)
+    p.close()
+
+
 def linked_promises(p, case, shot):
     """The decision states one date only. Promises that depend on it in other words are listed too, with a reason."""
     out, modal, confirm = p.locator("#comparison"), p.locator("#editor"), p.locator("#confirm")
@@ -1225,7 +1400,13 @@ def linked_promises(p, case, shot):
     click(p, "決定の見直し")
     p.fill("#news", case["news"])
     click(p, "見直す決定を探す")
-    click(out, "自分の決定・約束の日時も変える")
+    click(out, "自分の決定の日時も変える")
+    # Only the two promises of the reviewed record are decided here. Those of the other record are just listed.
+    expect(out.locator(".effects li")).to_have_count(4)
+    expect(out.locator(".effects .verdict [aria-pressed=true]")).to_have_text(["確認中"] * 2)
+    for i in range(2):
+        out.locator(".effects .verdict").nth(i).locator("button[value=moved]").click()
+    expect(out.locator(".effects li", has_text="掲示物").locator("button")).to_have_count(0)
     click(out, "この判断を記録")
     click(confirm, "変更・延期を記録")
     stale, related = out.locator(".stale"), out.locator(".related")
@@ -1235,6 +1416,8 @@ def linked_promises(p, case, shot):
     expect(related.locator(".line-item")).to_have_count(2)
     expect(related).to_contain_text("影響がないか確認")
     expect(related.locator(".line-item").filter(has_text="掲示物")).to_contain_text("期限があります")
+    expect(out.locator(".recorded-verdicts li")).to_have_count(2)
+    expect(stale.locator(".line-item").filter(has_text="名簿")).to_contain_text("見直しで「変える」にした約束です")
     expect(out).not_to_contain_text("別の案件")
     tall(p)
     shot(p, case["name"] + "-linked", out)
@@ -1333,13 +1516,17 @@ def fair_day_two(tab, raws, shot):
         expect(candidates.get_by_role("button", name=name + "を連絡先に加える")).to_have_count(count)
     click(out, "受付を連絡先に加える")
     click(modal, "変更を記録")
-    click(out, "自分の決定・約束はそのまま")
+    click(out, "自分の決定はそのまま")
     expect(out.locator(".choice-effect")).to_contain_text("見直しの対象のまま")
     text = out.get_by_label("受付への文案").input_value()
     received, own = text.split("維持します")[0].rsplit("。", 1)
     assert "11日15時" in received and "搬入" not in own and "来場者名簿" in text, text
-    click(out, "自分の決定・約束の日時も変える")
+    click(out, "自分の決定の日時も変える")
     expect(out.locator(".choice-effect")).to_contain_text("見直し（追跡）を終えます")
+    # The news says that the list keeps its deadline, so the bulk choice does not move it.
+    expect(out.get_by_role("group", name="約束の判断　来場者名簿を送る").locator("[aria-pressed=true]")).to_have_text("そのまま")
+    expect(out.locator(".effects")).to_contain_text("「来場者名簿の締め切り」は変わらないと書かれています")
+    expect(out.get_by_role("group", name="約束の判断　名札の印刷").locator("[aria-pressed=true]")).to_have_text("確認中")
     shot(p, "fair-choices", out)
     out.get_by_label("この文案を下書きとして記録する").check()
     click(out, "この判断を記録")
@@ -1348,9 +1535,11 @@ def fair_day_two(tab, raws, shot):
     expect(out).not_to_contain_text("下書きは本文なし")
     # A date that did not move is no reason, and the news itself says that this promise stands.
     expect(out.locator(".stale")).to_have_count(0)
-    expect(out.locator(".steady .line-item")).to_have_count(1)
-    expect(out.locator(".steady")).to_contain_text("「来場者名簿の締め切り」は変わらないと書かれています")
+    # A promise judged to stand is not listed again. The open one is.
+    expect(out.locator(".steady")).to_have_count(0)
+    expect(out.locator(".related .line-item")).to_have_count(1)
     expect(out.locator(".related .line-item")).to_contain_text("名札の印刷")
+    expect(out.locator(".recorded-verdicts li")).to_have_text(["そのまま　来場者名簿を送る", "確認中　名札の印刷"])
     expect(out).not_to_contain_text("決定の前の日時と一致")
     expect(p.locator("#queues")).not_to_contain_text("期限を確認")
     if p.viewport_size["width"] < 760 and p.locator("#toast").is_visible():
@@ -1379,7 +1568,10 @@ def fair_day_two(tab, raws, shot):
     load_file(p, raw)
     expect(p.locator(".record > summary")).to_contain_text("変わったこと　搬入　12日10時 → 11日15時")
     p.locator(".record > summary").click()
-    expect(p.locator(".record[open] .steady")).to_contain_text("来場者名簿")
+    expect(p.locator(".record[open] .steady")).to_have_count(0)
+    expect(p.locator(".record[open] > .card-body > .recorded-verdicts li")).to_have_text(
+        ["そのまま　来場者名簿を送る", "確認中　名札の印刷"])
+    published_judgement(tab, raw)
     history = p.locator(".record[open] details", has_text="変更前の内容と判断履歴").last
     history.locator("summary").first.click()
     entry = history.locator(".event", has_text="理由は未記入です")
@@ -1389,9 +1581,1288 @@ def fair_day_two(tab, raws, shot):
     p.close()
 
 
+def published_judgement(tab, raw):
+    """A judgement saved by the published build has no verdicts, and its promises are listed as there."""
+    data = json.loads(raw)
+    for entry in data["records"][0]["history"]:
+        entry.pop("tasks", None)
+    p = tab()
+    load_file(p, json.dumps(data, ensure_ascii=False))
+    p.locator(".record > summary").click()
+    expect(p.locator(".record[open] .steady .line-item")).to_have_count(1)
+    expect(p.locator(".record[open] .steady")).to_contain_text("「来場者名簿の締め切り」は変わらないと書かれています")
+    expect(p.locator(".record[open] .related .line-item")).to_contain_text("名札の印刷")
+    expect(p.locator(".record[open] .related")).to_contain_text("影響がないか確認")
+    expect(p.locator(".record[open] .recorded-verdicts")).to_have_count(0)
+    p.close()
+
+
+# What the published build wrote for the bundled sample. It has no own promise, so nothing may differ.
+SAMPLE_MOVE = "QA環境の復旧が、水曜から木曜夕方に変更になりました。"
+SAMPLE_POSTPONED = SAMPLE_MOVE + "これに伴い、公開の予定を変更することにしました。（新しい日時を記入。未定ならその旨）"
+SAMPLE_DRAFTS = {
+    "checking": [("状況説明案", SAMPLE_MOVE + "公開の予定への影響を確認中です。"),
+                 ("下書きを保留・修正", SAMPLE_MOVE + "公開の予定への影響を確認中です。")],
+    "postponed": [("訂正案", SAMPLE_POSTPONED), ("下書きを保留・修正", SAMPLE_POSTPONED)],
+    "kept": [("状況説明案", SAMPLE_MOVE + "こちらで引き受けた作業は、今の予定を維持します。"),
+             ("下書きを再確認", "金曜午前の公開に合わせてヘルプ記事を更新してください")],
+}
+MOVED_NEWS = "講習会は8月20日の15時に延期になりました。"
+OFF_NEWS = "講習会は取りやめになりました。"
+WORKSHOP = "講習会は8月13日の10時から"
+
+
+def bulk_choice(out, value):
+    out.locator(".choices button[value=%s]" % value).click()
+
+
+def add_record(p, content="", promises=(), contacts=(), project=""):
+    """A promise is (what, to, due, mine)."""
+    modal = p.locator("#editor")
+    p.locator('[data-page="records"]').click()
+    click(p, "記録を追加")
+    if project:
+        modal.get_by_label("案件名").fill(project)
+    if content:
+        modal.get_by_label("決定したこと").fill(content)
+        modal.get_by_label("この決定を見直しの対象にする").check()
+    for what, to, due, mine in promises:
+        click(modal, "約束を追加")
+        task = modal.locator(".subforms fieldset").last
+        task.get_by_label("何をするか").fill(what)
+        task.get_by_label("誰に").fill(to)
+        task.get_by_label("いつまでに").fill(due)
+        if not mine:
+            task.get_by_label("自分が返す").uncheck()
+    for to in contacts:
+        click(modal, "連絡先を追加")
+        modal.get_by_label("相手（必須）").last.fill(to)
+    click(modal, "このタブに記録")
+
+
+def promise_form(p, n):
+    """A promise in the editor. On a narrow screen it may be folded."""
+    form = p.locator("#editor .subforms fieldset", has=p.get_by_label("何をするか（必須）")).nth(n)
+    opener = form.locator(".folded button")
+    if opener.is_visible():
+        opener.click()
+    return form
+
+
+def pressed(out):
+    return out.locator(".effects .verdict [aria-pressed=true]")
+
+
+def keep_file(p):
+    click(p, "保存・読込")
+    p.locator("#data").get_by_label("すべて選択").check()
+    return save_file(p, "JSONを保存", include=True)
+
+
+def open_record(p, text):
+    p.locator('[data-page="records"]').click()
+    record = p.locator(".record", has_text=text)
+    if not record.evaluate("e=>e.open"):
+        record.locator("summary").first.click()
+    return record
+
+
+def conclude(p, out, value):
+    bulk_choice(out, value)
+    out.locator(".actions > .row.end button").click()
+    if value == "postponed":
+        click(p.locator("#confirm"), "変更・延期を記録")
+
+
+def sample_is_unchanged(tab):
+    p = tab()
+    p.locator('[data-page="review"]').first.click()
+    p.click("#review-sample")
+    card = p.locator("#comparison .review-result")
+    for value, expected in SAMPLE_DRAFTS.items():
+        bulk_choice(card, value)
+        items = card.locator(".advice-item")
+        expect(items).to_have_count(2)
+        for i, (label, draft) in enumerate(expected):
+            expect(items.nth(i).locator(":scope > strong")).to_have_text(label)
+            expect(items.nth(i).locator("textarea")).to_have_value(draft)
+    expect(card.locator(".effects, .recorded-verdicts")).to_have_count(0)
+    # Without own promises the question and the choices read as published.
+    expect(card.get_by_role("group", name="この変更をどう扱いますか").get_by_role("button")).to_have_text(
+        ["確認中", "自分の決定・約束の日時も変える", "自分の決定・約束はそのまま", "別件"])
+    expect(card.get_by_role("heading", name="知らされた変更を、自分の側でどう扱いますか？")).to_be_visible()
+    expect(card).not_to_contain_text("約束は、上の")
+    p.close()
+
+
+def same_words(tab, shot):
+    """Two promises with the same words keep their own verdicts, also once one of them is gone."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    what = "進行表を届ける"
+    add_record(p, WORKSHOP, [(what, "庶務", "", True), (what, "講師", "", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    first = out.get_by_role("group", name="約束の判断　" + what + "　庶務へ")
+    second = out.get_by_role("group", name="約束の判断　" + what + "　講師へ")
+    expect(out.locator(".effects li").first).to_contain_text("庶務へ")
+    expect(out.locator(".effects li").last).to_contain_text("講師へ")
+    bulk_choice(out, "kept")
+    first.get_by_role("button", name="そのまま").click()
+    second.get_by_role("button", name="変える").click()
+    expect(first.locator("[aria-pressed=true]")).to_have_text("そのまま")
+    expect(out.get_by_label("庶務への文案")).to_have_value(re.compile("今の予定を維持します。\n・" + what + "$"))
+    expect(out.get_by_label("講師への文案")).to_have_value(re.compile("日時を変更します。\n・" + what + "（新しい日時"))
+    tall(p)
+    shot(p, "same-words", out)
+    conclude(p, out, "kept")
+    expect(out.locator(".recorded-verdicts li")).to_have_text(
+        ["そのまま　" + what + "（庶務へ）", "変える　" + what + "（講師へ）"])
+    expect(out.locator(".stale .line-item")).to_have_count(1)
+    expect(out.locator(".stale .line-item")).to_contain_text("講師へ")
+    expect(out.locator(".related")).to_have_count(0)
+    raw = keep_file(p)
+    p.close()
+
+    p = tab()
+    modal = p.locator("#editor")
+    load_file(p, raw)
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(".stale .line-item")).to_contain_text("講師へ")
+    click(record, "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    click(modal, "変更を記録")
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(".stale .line-item")).to_have_count(1)
+    expect(record.locator(".stale .line-item")).to_contain_text("講師へ")
+    raw = keep_file(p)
+    p.close()
+    p = tab()
+    load_file(p, raw)
+    expect(open_record(p, WORKSHOP).locator(".stale .line-item")).to_contain_text("講師へ")
+    isolated(p)
+    p.close()
+
+
+def same_words_open_card(tab):
+    """A verdict set by hand never moves to another promise when the list changes under the card."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    what = "進行表を届ける"
+    add_record(p, WORKSHOP, [(what, "庶務", "", True), (what, "講師", "", True), ("机を並べる", "", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    out.get_by_role("group", name="約束の判断　" + what + "　庶務へ").get_by_role("button", name="そのまま").click()
+    out.get_by_role("group", name="約束の判断　机を並べる").get_by_role("button", name="変える").click()
+    click(out, "連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    click(modal, "変更を記録")
+    # The deleted promise takes its verdict with it. The one that moved up keeps its own.
+    expect(pressed(out)).to_have_text(["確認中", "変える"])
+    expect(out).to_contain_text("手で選んだ判断の一部は引き継がず、既定の判断にしています。")
+    # An edited promise has been revised, so the verdict no longer applies to it.
+    click(out, "連絡先を編集")
+    promise_form(p, -1).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "変更を記録")
+    expect(pressed(out)).to_have_text(["確認中", "確認中"])
+    expect(out).to_contain_text("手で選んだ判断の一部は引き継がず")
+    p.close()
+
+
+def concluded_after_removal(tab):
+    """Concluding leaves nothing open, also when a promise was deleted or completed or the decision's time corrected."""
+    for change in ("delete", "complete", "reword"):
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, WORKSHOP, [("名札を作る", "", "", True), ("机を並べる", "", "", True)], ("庶務",))
+        compare_news(p, MOVED_NEWS)
+        conclude(p, out, "checking")
+        record = open_record(p, WORKSHOP)
+        expect(record.locator(".related.open .line-item")).to_have_count(2)
+        if change == "complete":
+            record.get_by_role("button", name="約束を完了にする").first.click()
+        else:
+            click(record, "内容・連絡先を編集")
+            if change == "delete":
+                promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+            else:
+                modal.get_by_label("決定したこと").fill("講習会は8月13日の11時から")
+            click(modal, "変更を記録")
+        if change != "reword":
+            open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+        else:
+            # A correction of the decision's time closes the earlier review, but not the open promises.
+            # The same news is judged again, which replaces the verdicts given for it.
+            expect(open_record(p, "講習会").locator(".related.open .line-item")).to_have_count(2)
+            compare_news(p, MOVED_NEWS)
+        # The overall choice concludes the decision only. Each promise is concluded by its own button.
+        for i in range(out.locator(".effects .verdict").count()):
+            out.locator(".effects .verdict").nth(i).locator("button[value=kept]").click()
+        conclude(p, out, "kept")
+        expect(out.locator(".related.open")).to_have_count(0)
+        record = open_record(p, "講習会")
+        expect(record.locator(".related.open")).to_have_count(0)
+        expect(record).not_to_contain_text("確認中の約束")
+        p.close()
+    # Concluded when its only promise is done: the conclusion holds no verdict copied from before.
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("名札を作る", "", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    record = open_record(p, WORKSHOP)
+    record.get_by_role("button", name="約束を完了にする").click()
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    conclude(p, out, "kept")
+    row, = json.loads(keep_file(p))["records"]
+    assert "tasks" not in [e for e in row["history"] if e.get("key")][-1], row["history"]
+    p.close()
+
+
+def record_list_note(tab):
+    """The note on the record list states the change and no verdict, with verdicts saved or not."""
+    for reviewed in (False, True):
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True), ("机を並べる", "庶務", "", True)], ("庶務",))
+        if reviewed:
+            compare_news(p, MOVED_NEWS)
+            out.get_by_role("group", name="約束の判断　机を並べる").get_by_role("button", name="そのまま").click()
+            conclude(p, out, "postponed")
+        record = open_record(p, WORKSHOP)
+        record.get_by_role("button", name="決定を置き換える", exact=True).click()
+        modal.get_by_label("新しい決定").fill("講習会は8月20日の15時から")
+        click(modal, "変更を記録")
+        record = open_record(p, "8月20日")
+        click(record, "変更の連絡文を作る")
+        body = modal.get_by_label("連絡文", exact=True).first.input_value()
+        assert "8月20日15時" in body, body
+        for word in ("次の約束", "名札", "机", "維持します", "引き受けた"):
+            assert word not in body, body
+        click(modal, "キャンセル")
+        if p.locator("#confirm").is_visible():
+            p.locator("#confirm button").last.click()
+        p.close()
+
+
+def own_promises_only(tab):
+    """Another record of the project is listed, never named, saved or counted for this one."""
+    p = tab()
+    out = p.locator("#comparison")
+    other = "見積書を経理に回す"
+    add_record(p, "", [(other, "", "", True)], project="研修")
+    add_record(p, WORKSHOP, contacts=("庶務",), project="研修")
+    compare_news(p, MOVED_NEWS)
+    expect(out.locator(".effects li", has_text=other)).to_have_count(1)
+    expect(out.locator(".effects button")).to_have_count(0)
+    draft = out.get_by_label("庶務への文案")
+    moved = "講習会が、8月13日10時から8月20日15時に変更になりました。"
+    for value, expected in (("checking", moved + "影響を確認中です。"), ("postponed", moved)):
+        bulk_choice(out, value)
+        expect(draft).to_have_value(expected)
+    # The published build withholds the text here: the moved date is the decision's own and no promise says more.
+    bulk_choice(out, "kept")
+    expect(draft).to_be_empty()
+    expect(out.locator(".advice-item")).to_contain_text("文案は出していません")
+    conclude(p, out, "checking")
+    expect(out.locator(".recorded-verdicts")).to_have_count(0)
+    click(out, "この1件をファイルに保存")
+    raw = save_file(p, "JSONを保存", include=True)
+    row, = json.loads(raw)["records"]
+    assert other not in raw and "tasks" not in row["history"][-1], raw
+    p.close()
+
+
+def defaults_table(tab):
+    """What the news says stays does. Everything else is open, under every overall choice."""
+    promises = [("会場の鍵を借りる", "", "8月13日10時", True), ("掲示を出す", "", "", True), ("弁当の数を伝える", "", "", True)]
+    for news, expected in ((MOVED_NEWS + "掲示の締め切りは変わりません。", ["確認中", "そのまま", "確認中"]),
+                           (OFF_NEWS, ["確認中", "確認中", "確認中"])):
+        p = tab()
+        out = p.locator("#comparison")
+        add_record(p, WORKSHOP, promises, ("庶務",))
+        compare_news(p, news)
+        for value in ("checking", "postponed", "kept"):
+            bulk_choice(out, value)
+            # The panel groups the promises by relation: tied, stays, unknown.
+            expect(pressed(out)).to_have_text(expected)
+            if news == OFF_NEWS:
+                assert "維持します" not in out.get_by_label("庶務への文案").input_value()
+        p.close()
+
+
+def resumed_review(tab):
+    """A verdict set by hand before is kept across the choice. A recorded draft is not rewritten, and the card says so."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("名札を作る", "", "", True), ("机を並べる", "", "", True), ("掲示を出す", "", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS + "掲示の締め切りは変わりません。")
+    out.get_by_role("group", name="約束の判断　名札を作る").get_by_role("button", name="そのまま").click()
+    # Set by hand against what the news says: it is still in force when the review is continued.
+    out.get_by_role("group", name="約束の判断　掲示を出す").get_by_role("button", name="確認中").click()
+    out.get_by_label("この文案を下書きとして記録する").check()
+    conclude(p, out, "checking")
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    draft = out.get_by_label("庶務への文案")
+    recorded = draft.input_value()
+    sender = out.get_by_label("この変更を知らせてきた相手")
+    sender.select_option("庶務")
+    expect(draft).to_have_value(recorded)
+    expect(out).to_contain_text("庶務への文案は、記録済みの下書きのままです。作り直していません。")
+    for value in ("postponed", "kept", "checking"):
+        bulk_choice(out, value)
+        # Grouped by relation: the one the news says stays comes first.
+        expect(pressed(out)).to_have_text(["確認中", "そのまま", "確認中"])
+    p.close()
+
+
+def corrected_after_moved(tab):
+    """A promise whose date was corrected after 変える is no longer listed or flagged."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True)])
+    compare_news(p, MOVED_NEWS)
+    judge_promise(out, "名札を作る", "変える")
+    conclude(p, out, "postponed")
+    expect(out.locator(".stale .line-item")).to_have_count(1)
+    click(out.locator(".stale"), "この約束を開いて直す")
+    modal.get_by_label("いつまでに").first.fill("8月20日15時")
+    click(modal, "変更を記録")
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(".stale")).to_have_count(0)
+    expect(p.locator("#record-list")).not_to_contain_text("期限の見直しあり")
+    p.close()
+
+
+def replaced_after_judging(tab):
+    """A replacement ends no open item. "Stands" answers its change only: another date asks again."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("会場の鍵を借りる", "", "8月13日10時", True), ("掲示を出す", "", "", True),
+                             ("弁当の数を伝える", "", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    bulk_choice(out, "postponed")
+    expect(pressed(out)).to_have_text(["確認中", "確認中", "確認中"])
+    judge_promise(out, "会場の鍵を借りる", "変える")
+    out.get_by_role("group", name="約束の判断　弁当の数を伝える").get_by_role("button", name="そのまま").click()
+    conclude(p, out, "postponed")
+    click(out, "新しい日時で決定を置き換える")
+    modal.get_by_label("新しい決定").fill("講習会は8月20日の15時から")
+    click(modal, "変更を記録")
+
+    def follows(record):
+        expect(record.locator(".stale .line-item")).to_have_count(1)
+        # The verdict and the tie to the old date, each said once.
+        expect(record.locator(".stale .reason")).to_have_text(
+            ["見直しで「変える」にした約束です", "変わる前の日時（8月13日10時）と一致しています"])
+        expect(record.locator(".related.open .line-item")).to_have_count(1)
+        expect(record.locator(".related.open")).to_contain_text("掲示を出す")
+        expect(record.locator(".related:not(.open)")).to_have_count(0)
+        expect(record.locator(".note", has_text="弁当")).to_have_count(0)
+
+    follows(p.locator(".record[open]"))
+    raw = keep_file(p)
+    p.close()
+    p = tab()
+    modal = p.locator("#editor")
+    load_file(p, raw)
+    record = open_record(p, "講習会")
+    follows(record)
+    # A change of wording only is no new date: nothing is asked again, and nothing open ends.
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("講習会は8月20日の15時から開く")
+    click(modal, "変更を記録")
+    follows(p.locator(".record[open]"))
+    record = p.locator(".record[open]")
+    # Another date is a new change for what was said to stand. What is open stays open.
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("講習会は8月27日の15時から")
+    click(modal, "変更を記録")
+    record = p.locator(".record[open]")
+    expect(record.locator(".related.open .line-item")).to_contain_text("掲示を出す")
+    expect(record.locator(".related:not(.open) .line-item")).to_contain_text("弁当の数を伝える")
+    expect(record.locator(".stale .line-item")).to_have_count(1)
+    expect(record.locator(".stale")).to_contain_text("見直しで「変える」にした約束です")
+    p.close()
+
+
+def verdict_of(out, what):
+    return out.get_by_role("group", name="約束の判断　" + what)
+
+
+def advice_box(record):
+    box = record.locator("details", has=record.page.get_by_text("相手ごとの対応案を見る", exact=True)).last
+    if not box.evaluate("e=>e.open"):
+        box.locator(":scope > summary").click()
+    return box
+
+
+CAUTION = "この下書きのあとに、約束や判断が変わりました。"
+STAYS = "次の約束は、今の予定を維持します。"
+CHANGED = "次の約束は、日時を変更しました。"
+
+
+def outdated_drafts(tab):
+    """A recorded draft never keeps saying that a promise stands once it was edited, completed or deleted."""
+    for change in ("edit", "complete", "delete"):
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, WORKSHOP, [("椅子を返す", "", "8月12日", True), ("机を並べる", "", "", True)], ("庶務",))
+        compare_news(p, MOVED_NEWS)
+        judge_promise(out, "椅子を返す", "そのまま")
+        out.get_by_label("この文案を下書きとして記録する").check()
+        conclude(p, out, "checking")
+        record = open_record(p, WORKSHOP)
+        expect(record).not_to_contain_text(CAUTION)
+        if change == "complete":
+            record.get_by_role("button", name="約束を完了にする").first.click()
+        else:
+            click(record, "内容・連絡先を編集")
+            if change == "edit":
+                promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+            else:
+                promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+            click(modal, "変更を記録")
+        record = open_record(p, WORKSHOP)
+        expect(record).to_contain_text(CAUTION + "「相手ごとの対応案を見る」で今の文案を確認してください。")
+        box = advice_box(record)
+        assert STAYS not in box.get_by_label("庶務への文案").input_value()
+        expect(box).to_contain_text("前回の下書き（未送信）")
+        record.get_by_role("button", name="判断を続ける").first.click()
+        draft = out.get_by_label("庶務への文案")
+        assert STAYS not in draft.input_value(), draft.input_value()
+        expect(out.locator(".advice-item > strong")).not_to_have_text("記録済みの下書き")
+        expect(out.locator(".advice-item")).to_contain_text("前回の下書き（未送信）")
+        p.close()
+    # A draft the person completed is their own text. Filling in the date that was left blank, or
+    # writing a line of one's own under the heading, does not make it outdated.
+    blank, line = "（新しい日時を記入。未定ならその旨）", "・椅子を返す（期限　8月12日）"
+    for filled in (True, False):
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, WORKSHOP, [("椅子を返す", "", "8月12日", True)], ("庶務",))
+        compare_news(p, MOVED_NEWS)
+        judge_promise(out, "椅子を返す", "変える")
+        draft = out.get_by_label("庶務への文案")
+        offered = draft.input_value()
+        assert line + blank in offered, offered
+        written = offered.replace(blank, "（新しい日時　8月19日）") if filled else offered.replace(line + blank, "・椅子は翌週にお返しします")
+        draft.fill(written)
+        out.get_by_label("この文案を下書きとして記録する").check()
+        conclude(p, out, "checking")
+        record = open_record(p, WORKSHOP)
+        expect(record).not_to_contain_text(CAUTION)
+        expect(advice_box(record).get_by_label("庶務への文案")).to_have_value(written)
+        if filled:
+            # Once the promise it names is corrected, the text is behind.
+            click(record, "内容・連絡先を編集")
+            promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+            click(modal, "変更を記録")
+            expect(open_record(p, WORKSHOP)).to_contain_text(CAUTION)
+        p.close()
+
+
+def latest_judgement(tab):
+    """A later judgement of a reworded news, or of a further change, answers for the promise."""
+    for later in ("講習会は8月20日の15時に変更します。", "講習会は8月27日の15時に延期になりました。"):
+        p = tab()
+        out = p.locator("#comparison")
+        add_record(p, WORKSHOP, [("名札を作る", "", "", True)], ("庶務",))
+        compare_news(p, MOVED_NEWS)
+        judge_promise(out, "名札を作る", "変える")
+        conclude(p, out, "checking")
+        expect(out.locator(".stale")).to_contain_text("見直しで「変える」にした約束です")
+        compare_news(p, later)
+        judge_promise(out, "名札を作る", "そのまま")
+        conclude(p, out, "checking")
+        expect(out).not_to_contain_text("見直しで")
+        record = open_record(p, WORKSHOP)
+        expect(record).not_to_contain_text("見直しで「変える」にした約束です")
+        expect(record.locator(".related.open")).to_have_count(0)
+        p.close()
+
+
+def undated_change(tab):
+    """What was said while there was no new date answers no later date."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("掲示を出す", "", "", True)])
+    compare_news(p, "講習会は延期になりました。日程は未定です。")
+    judge_promise(out, "掲示を出す", "そのまま")
+    conclude(p, out, "postponed")
+    expect(out.locator(".stale, .related")).to_have_count(0)
+    record = open_record(p, WORKSHOP)
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("9月2日の9時に開始")
+    click(modal, "変更を記録")
+    expect(p.locator(".record[open] .related .line-item")).to_contain_text("掲示を出す")
+    p.close()
+
+
+def corrected_before_replacing(tab):
+    """A promise corrected after the news was judged is not asked about again for the same change."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("通知を回す", "", "", True)])
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    record = open_record(p, WORKSHOP)
+    expect(p.locator(".record > summary")).to_contain_text("確認中の約束あり")
+    click(record.locator(".related.open"), "この約束を開いて直す")
+    modal.get_by_label("いつまでに").first.fill("8月19日")
+    click(modal, "変更を記録")
+    expect(p.locator(".record > summary")).not_to_contain_text("確認中の約束あり")
+    record = open_record(p, WORKSHOP)
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("講習会は8月20日の15時から")
+    click(modal, "変更を記録")
+    expect(p.locator(".record[open] .stale, .record[open] .related")).to_have_count(0)
+    p.close()
+
+
+def closed_items(tab, shot):
+    """The second button of an open item records the conclusion, with a way back. It survives the file."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("掲示を出す", "", "", True), ("弁当を頼む", "", "8月13日9時", True)])
+    compare_news(p, MOVED_NEWS)
+    judge_promise(out, "弁当を頼む", "変える")
+    conclude(p, out, "checking")
+    keep_file(p)
+    p.locator("#data").press("Escape")
+    click(p.locator("#save-status"), "ファイルを確かめた")
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(":scope > summary")).not_to_contain_text("未保存")
+    expect(record.locator(":scope > summary")).to_contain_text("確認中の約束あり")
+    click(record.locator(".related.open"), "影響なし")
+    record = p.locator(".record[open]")
+    said = record.locator(".settled")
+    expect(said).to_contain_text("「掲示を出す」を「そのまま」にして記録しました。")
+    expect(record.locator(".related.open")).to_have_count(0)
+    expect(record.locator(":scope > summary")).not_to_contain_text("確認中の約束あり")
+    expect(record.locator(":scope > summary")).to_contain_text("未保存")
+    click(said, "元に戻す")
+    record = p.locator(".record[open]")
+    expect(record.locator(".related.open .line-item")).to_contain_text("掲示を出す")
+    expect(record.locator(".settled")).to_have_count(0)
+    expect(record).not_to_contain_text("から変更")
+    click(record.locator(".related.open"), "影響なし")
+    click(p.locator(".record[open] .stale"), "この日時のままでよい")
+    record = p.locator(".record[open]")
+    expect(record.locator(".stale, .related")).to_have_count(0)
+    expect(record.locator(".settled")).to_contain_text("「弁当を頼む」を「そのまま」にして記録しました。")
+    shot(p, "closed-items", record)
+    raw = keep_file(p)
+    row, = json.loads(raw)["records"]
+    events = [e for e in row["history"] if e.get("key")]
+    assert len(events) == 1 and sorted((t["verdict"], t["was"]) for t in events[0]["tasks"]) == [
+        ("kept", "checking"), ("kept", "moved")] and all(t["settled"] for t in events[0]["tasks"]), row["history"]
+    p.close()
+    p = tab(13)
+    modal = p.locator("#editor")
+    load_file(p, raw)
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(".stale, .related, .settled")).to_have_count(0)
+    history = record.locator("details", has_text="変更前の内容と判断履歴").last
+    history.locator(":scope > summary").click()
+    expect(history).to_contain_text(re.compile("そのまま　掲示を出す（「確認中」から変更　2030年"))
+    expect(history).to_contain_text(re.compile("そのまま　弁当を頼む（「変える」から変更　"))
+    # A date recorded after the conclusion is a new change.
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("講習会は8月27日の15時から")
+    click(modal, "変更を記録")
+    expect(p.locator(".record[open] .related .line-item")).to_contain_text(["掲示を出す"])
+    isolated(p)
+    p.close()
+
+
+def corrected_promise(tab, shot):
+    """A promise whose date was corrected after the news is written as changed, before and after recording."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True), ("机を並べる", "庶務", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    out.get_by_label("この文案を下書きとして記録する").check()
+    conclude(p, out, "checking")
+    record = open_record(p, WORKSHOP)
+    click(record, "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "変更を記録")
+    record = open_record(p, WORKSHOP)
+    expect(record).to_contain_text(CAUTION)
+    block = CHANGED + "\n・名札を作る（新しい期限　8月19日）"
+    draft = advice_box(record).get_by_label("庶務への文案").input_value()
+    assert block in draft and "新しい日時を記入" not in draft, draft
+    record.get_by_role("button", name="判断を続ける").first.click()
+    group = verdict_of(out, "名札を作る")
+    expect(group.get_by_role("button")).to_have_text(["変更済み", "そのまま", "確認中"])
+    expect(group.locator("[aria-pressed=true]")).to_have_text("変更済み")
+    expect(out.locator(".effects")).to_contain_text("この知らせを見直した後に、日時を直した約束です（前の日時　8月13日10時）")
+    expect(verdict_of(out, "机を並べる").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    proposal = out.get_by_label("庶務への文案").input_value()
+    assert CHANGED in proposal and "新しい日時を記入" not in proposal, proposal
+    out.get_by_label("この文案で前の下書きを更新する").check()
+    shot(p, "corrected-promise", out)
+    click(out, "確認中の経過を追記")
+    expect(out.locator(".recorded-verdicts li").first).to_have_text("変更済み　名札を作る")
+    expect(out.locator(".related.open .line-item")).to_have_count(1)
+    expect(out.locator(".stale")).to_have_count(0)
+    record = open_record(p, WORKSHOP)
+    expect(record).not_to_contain_text(CAUTION)
+    p.close()
+    # With another number of promises, which promise was which cannot be told.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    record = open_record(p, WORKSHOP)
+    click(record, "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "約束を追加")
+    modal.get_by_label("何をするか").last.fill("机を並べる")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    expect(verdict_of(out, "名札を作る").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    expect(out.locator(".effects")).not_to_contain_text("日時を直した約束")
+    p.close()
+    # The words of a promise may still give the time it had. The corrected due date is then written
+    # as the new one, not as a second date beside the first.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を8月13日の9時までに作ります", "庶務", "8月13日9時", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月20日9時")
+    click(modal, "変更を記録")
+    draft = advice_box(open_record(p, WORKSHOP)).get_by_label("庶務への文案").input_value()
+    assert CHANGED + "\n・名札を8月13日の9時までに作ります（新しい期限　8月20日9時）" in draft, draft
+    assert "（期限　8月20日9時）" not in draft, draft
+    p.close()
+    # The same time written another way is not a correction.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月13日の10時")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    expect(verdict_of(out, "名札を作る").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    expect(out.locator(".effects")).not_to_contain_text("日時を直した約束")
+    p.close()
+
+
+AGAIN_NEWS = "再度のご連絡です。講習会は8月20日の15時からになりました。"
+LATER_NEWS = "講習会は8月27日の15時に延期になりました。"
+
+
+def same_change_again(tab):
+    """News that reports a change already judged starts from what was said about that change."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True), ("机を並べる", "庶務", "", True),
+                             ("資料を刷る", "庶務", "8月12日", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    verdict_of(out, "机を並べる").get_by_role("button", name="そのまま").click()
+    verdict_of(out, "資料を刷る").get_by_role("button", name="変える").click()
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "変更を記録")
+    compare_news(p, AGAIN_NEWS)
+    chosen = lambda what: verdict_of(out, what).locator("[aria-pressed=true]")
+    expect(chosen("名札を作る")).to_have_text("変更済み")
+    expect(chosen("机を並べる")).to_have_text("そのまま")
+    expect(chosen("資料を刷る")).to_have_text("変える")
+    # News that names a part of the same thing tells of the same change.
+    compare_news(p, "講習会の開始が8月20日の15時に変わりました。")
+    expect(out.locator(".review-result .moved .job")).to_have_text("講習会の開始")
+    expect(chosen("机を並べる")).to_have_text("そのまま")
+    expect(chosen("資料を刷る")).to_have_text("変える")
+    # A name written with or without の between its words is one name, also where another の stays.
+    for name, other in (("機材点検", "機材の点検"), ("支店の備品の点検", "支店の備品点検")):
+        q = tab()
+        add_record(q, "%sは8月13日の10時から" % name, [("鍵を借りる", "庶務", "", True)], ("庶務",))
+        compare_news(q, "%sは8月20日の15時に延期になりました。" % name)
+        judge_promise(q.locator("#comparison"), "鍵を借りる", "そのまま")
+        conclude(q, q.locator("#comparison"), "checking")
+        compare_news(q, "%sは8月20日の15時に延期になりました。" % other)
+        expect(verdict_of(q.locator("#comparison"), "鍵を借りる").locator("[aria-pressed=true]")).to_have_text("そのまま")
+        q.close()
+    # Another change is another question, and nothing is assumed about it.
+    compare_news(p, LATER_NEWS)
+    for what in ("名札を作る", "机を並べる", "資料を刷る"):
+        expect(chosen(what)).to_have_text("確認中")
+    expect(verdict_of(out, "名札を作る").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    p.close()
+
+
+def premise_moved(tab):
+    """When a premise moved, the sentence about the decision stays beside the promises."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, "QA環境が水曜中に復旧し、木曜に終日テストできれば金曜午前に公開する", [("ログを保管する", "", "", True)],
+               ("営業", "総務"))
+    record = open_record(p, "QA環境")
+    click(record, "内容・連絡先を編集")
+    form = p.locator("#editor .subforms fieldset", has=p.get_by_label("相手（必須）")).first
+    if form.locator(".folded button").is_visible():
+        form.locator(".folded button").click()
+    form.get_by_label("送信状況").select_option("sent")
+    click(p.locator("#editor"), "変更を記録")
+    compare_news(p, "QA環境の復旧は木曜夕方に延期されます")
+    out.get_by_label("この変更を知らせてきた相手").select_option("総務")
+    promise = "次の約束は、影響を確認中です。\n・ログを保管する"
+    sales, office = out.get_by_label("営業への文案"), out.get_by_label("総務への文案")
+    for value, label, to_sales, to_office in (
+            ("postponed", "訂正案", SAMPLE_POSTPONED, "件、承知しました。"),
+            ("checking", "状況説明案", SAMPLE_MOVE + "公開の予定への影響を確認中です。", "件、承知しました。公開の予定への影響を確認しています。"),
+            ("kept", "状況説明案", SAMPLE_MOVE, "件、承知しました。")):
+        bulk_choice(out, value)
+        expect(sales).to_have_value(to_sales + promise)
+        assert office.input_value().endswith(to_office + promise), office.input_value()
+        expect(out.locator(".advice-item").first.locator(":scope > strong")).to_have_text(label)
+    p.close()
+
+
+def sender_and_edited_text(tab, shot):
+    """Choosing a sender says why a text stayed. An edited text is rebuilt on request. The choice is stored."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "", "", True)], ("庶務", "受付", "経理"))
+    record = open_record(p, WORKSHOP)
+    click(record, "内容・連絡先を編集")
+    forms = modal.locator(".subforms fieldset", has=p.get_by_label("相手（必須）"))
+    for n, (body, state) in enumerate((("自分で書いた下書き", "draft"), ("送ったか分からない連絡", "unknown"))):
+        form = forms.nth(n)
+        if form.locator(".folded button").is_visible():
+            form.locator(".folded button").click()
+        form.get_by_label("連絡文").fill(body)
+        form.get_by_label("送信状況").select_option(state)
+    click(modal, "変更を記録")
+    compare_news(p, MOVED_NEWS)
+    judge_promise(out, "名札を作る", "そのまま")
+    bulk_choice(out, "kept")
+    sender = out.get_by_label("この変更を知らせてきた相手")
+    # Directly above the contact cards, after the candidates note.
+    assert sender.evaluate("""s=>{ const field=s.closest('.advice > *'); const next=field.nextElementSibling.nextElementSibling;
+      return next.classList.contains('advice-item') && !field.previousElementSibling?.classList.contains('advice-item'); }""")
+    sender.select_option("庶務")
+    expect(out).to_contain_text("庶務への文案は、ご自身の下書きのままです。作り直していません。")
+    sender.select_option("受付")
+    expect(out).to_contain_text("受付には文案を出していないため、文面は変わりません。")
+    own = out.get_by_label("経理への文案")
+    own.fill(own.input_value() + "\nよろしくお願いします。")
+    written = own.input_value()
+    sender.select_option("経理")
+    expect(out).to_contain_text("経理への文案は、手で編集した文案のままです。作り直していません。")
+    item = out.locator(".advice-item", has=p.get_by_label("経理への文案"))
+    expect(item).to_contain_text("今の判断とは合っていません。")
+    expect(own).to_have_value(written)
+    judge_promise(out, "名札を作る", "確認中")
+    expect(own).to_have_value(written)
+    click(out, "連絡先を編集")
+    click(modal, "変更を記録")
+    expect(item.get_by_role("button", name="今の判断で作り直す")).to_be_visible()
+    shot(p, "rebuild", item)
+    click(item, "今の判断で作り直す")
+    expect(own).to_have_value(re.compile("件、承知しました。次の約束は、影響を確認中です。\n・名札を作る$"))
+    expect(item.get_by_role("button", name="今の判断で作り直す")).to_be_hidden()
+    expect(item).not_to_contain_text("今の判断とは合っていません。")
+    sender.select_option("経理")
+    conclude(p, out, "postponed")
+    raw = keep_file(p)
+    row, = json.loads(raw)["records"]
+    assert [e["sender"] for e in row["history"] if e.get("key")] == ["経理"], row["history"]
+    p.close()
+    p = tab(13)
+    modal = p.locator("#editor")
+    load_file(p, raw)
+    record = open_record(p, WORKSHOP)
+    history = record.locator("details", has_text="変更前の内容と判断履歴").last
+    history.locator(":scope > summary").click()
+    expect(history).to_contain_text("知らせてきた相手　経理")
+    expect(history).to_contain_text("自分の決定の日時も変える")
+    record.get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill("講習会は8月20日の15時から")
+    click(modal, "変更を記録")
+    record = p.locator(".record[open]")
+    area = record.locator(".line-item", has=p.get_by_text("経理", exact=True)).first
+    click(area, "変更の連絡文を作る")
+    assert any("承知しました" in box.input_value() for box in modal.get_by_label("連絡文", exact=True).all()
+               if box.is_visible())
+    p.close()
+
+
+def stored_sender_on_record(tab):
+    """The record card and a continued review use the sender chosen by hand."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("名札を作る", "", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    out.get_by_label("この変更を知らせてきた相手").select_option("庶務")
+    conclude(p, out, "checking")
+    raw = keep_file(p)
+    p.close()
+    p = tab(13)
+    out = p.locator("#comparison")
+    load_file(p, raw)
+    record = open_record(p, WORKSHOP)
+    expect(advice_box(record).get_by_label("庶務への文案")).to_have_value(re.compile("件、承知しました。"))
+    record.get_by_role("button", name="判断を続ける").first.click()
+    expect(out.get_by_label("この変更を知らせてきた相手")).to_have_value("庶務")
+    expect(out.get_by_role("button", name="確認中の経過を追記")).to_be_disabled()
+    p.close()
+    # A record without promises of one's own keeps the chosen sender too.
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    expect(out.get_by_label("庶務への文案")).not_to_have_value(re.compile("承知しました"))
+    out.get_by_label("この変更を知らせてきた相手").select_option("庶務")
+    conclude(p, out, "checking")
+    raw = keep_file(p)
+    assert json.loads(raw)["records"][0]["history"][-1]["sender"] == "庶務", raw
+    p.close()
+    p = tab(13)
+    load_file(p, raw)
+    expect(advice_box(open_record(p, WORKSHOP)).get_by_label("庶務への文案")).to_have_value(re.compile("件、承知しました。"))
+    p.close()
+
+
+SIGNED_NEWS = "庶務です。講習会は8月20日の15時に延期になりました。"
+REPLACED = "講習会は8月20日の15時から"
+
+
+def found_sender_is_kept(tab):
+    """The sender the screen showed is stored with the judgement, also when the tool found it and the
+    person left it: a file saved without the news cannot find it again."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True)], ("庶務", "講師"))
+    compare_news(p, SIGNED_NEWS)
+    expect(out.get_by_label("この変更を知らせてきた相手")).to_have_value("庶務")
+    expect(out.get_by_label("庶務への文案")).to_have_value(re.compile("件、承知しました。"))
+    conclude(p, out, "checking")
+    click(p, "保存・読込")
+    p.locator("#data").get_by_label("すべて選択").check()
+    raw = save_file(p, "JSONを保存")
+    event = json.loads(raw)["records"][0]["history"][-1]
+    assert event["sender"] == "庶務" and not event.get("news"), event
+    p.close()
+    p = tab(13)
+    load_file(p, raw)
+    box = advice_box(open_record(p, WORKSHOP))
+    expect(box.get_by_label("庶務への文案")).to_have_value(re.compile("件、承知しました。"))
+    expect(box.get_by_label("講師への文案")).to_have_value(re.compile("変更になりました。"))
+    p.close()
+
+
+def another_thing_same_dates(tab):
+    """A verdict answers the change of one thing. Something else that moves between the same dates is
+    another question, also when its name holds the name of the first, has の at another place, or has
+    another particle before の: the earlier verdict is shown, and is not taken over."""
+    for thing, other in (("講習会", "懇親会"), ("講習会", "講習会の懇親会"), ("講習会", "夜間講習会"),
+                         ("講習会", "新人の講習会"), ("新人研修の会", "新人の研修会"),
+                         ("本社への説明会", "本社からの説明会")):
+        both = "%sは8月13日に開く。%sは8月13日に開く" % (thing, other)
+        first, second = "%sは8月20日に延期になりました。" % thing, "%sは8月20日に延期になりました。" % other
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, both, [("席を予約する", "庶務", "8月10日", True)], ("庶務",))
+        compare_news(p, first)
+        judge_promise(out, "席を予約する", "そのまま")
+        conclude(p, out, "checking")
+        compare_news(p, second)
+        expect(verdict_of(out, "席を予約する").locator("[aria-pressed=true]")).to_have_text("確認中")
+        assert STAYS not in out.get_by_label("庶務への文案").input_value()
+        expect(out.locator(".effects")).to_contain_text("前の見直しでは「そのまま」")
+        # A date corrected after the first news was not corrected for the second.
+        click(open_record(p, both), "内容・連絡先を編集")
+        promise_form(p, 0).get_by_label("いつまでに").fill("8月11日")
+        click(modal, "変更を記録")
+        compare_news(p, second)
+        expect(verdict_of(out, "席を予約する").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+        expect(out.locator(".effects")).not_to_contain_text("日時を直した約束")
+        assert CHANGED not in out.get_by_label("庶務への文案").input_value()
+        p.close()
+
+
+def another_promise_in_place(tab):
+    """Other work in the place of a promise, or the same work now owed to someone else, has no earlier
+    date: it is not said to have been changed."""
+    for what in ("名札を作る", "椅子を返す"):
+        p = tab()
+        out, modal = p.locator("#comparison"), p.locator("#editor")
+        add_record(p, WORKSHOP, [("椅子を返す", "庶務", "8月12日", True)], ("庶務", "講師"))
+        compare_news(p, MOVED_NEWS)
+        conclude(p, out, "checking")
+        click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+        form = promise_form(p, 0)
+        form.get_by_label("何をするか").fill(what)
+        form.get_by_label("誰に").fill("講師")
+        form.get_by_label("いつまでに").fill("8月19日")
+        click(modal, "変更を記録")
+        record = open_record(p, WORKSHOP)
+        assert CHANGED not in advice_box(record).get_by_label("講師への文案").input_value()
+        record.get_by_role("button", name="判断を続ける").first.click()
+        expect(verdict_of(out, what).get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+        assert CHANGED not in out.get_by_label("講師への文案").input_value()
+        p.close()
+    # Nor has one of two promises with the same words and recipient that moved up into the place of the
+    # other, with the number of promises restored: the date before is not that of the one removed.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("案内を送る", "講師", "8月10日", True), ("案内を送る", "講師", "8月25日", True),
+                             ("椅子を返す", "庶務", "", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月27日")
+    click(modal, "約束を追加")
+    modal.get_by_label("何をするか").last.fill("机を並べる")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    expect(verdict_of(out, "案内を送る").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    p.close()
+    # Nor has a promise that took the words of another one in the edit that gave that one other words: a
+    # promise does not move down the list, so it is not the one that was judged under those words.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True), ("机を並べる", "講師", "8月12日", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("何をするか").fill("机を並べる")
+    promise_form(p, 1).get_by_label("何をするか").fill("名札を作る")
+    click(modal, "変更を記録")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 1).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    for what in ("机を並べる", "名札を作る"):
+        expect(verdict_of(out, what).get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    p.close()
+
+
+def finished_card_follows(tab):
+    """An item closed on the card that recorded the judgement changes what that card says of it. On the
+    record, a verdict whose promise was corrected since says so."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True), ("椅子を返す", "庶務", "", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    listed = out.locator(".recorded-verdicts li")
+    expect(listed).to_have_text(["確認中　名札を作る", "確認中　椅子を返す"])
+    told = out.get_by_text("約束の判断が変わりました。下の文案は記録したときのままです。")
+    expect(told).to_have_count(0)
+    out.locator(".related.open .line-item", has_text="椅子を返す").get_by_role("button", name="影響なし").click()
+    expect(listed).to_have_text([re.compile("^確認中　名札を作る$"), re.compile("^そのまま　椅子を返す（「確認中」から変更　")])
+    expect(told).to_be_visible()
+    expect(out.locator(".settled").get_by_role("button", name="元に戻す")).to_be_focused()
+    click(out.locator(".settled"), "元に戻す")
+    expect(listed).to_have_text(["確認中　名札を作る", "確認中　椅子を返す"])
+    expect(told).to_have_count(0)
+    record = open_record(p, WORKSHOP)
+    record.locator(".related.open .line-item", has_text="名札を作る").get_by_role("button", name="この約束を開いて直す").click()
+    modal.get_by_label("いつまでに").first.fill("8月19日")
+    click(modal, "変更を記録")
+    record = open_record(p, WORKSHOP)
+    noted = ".card-body > .note .recorded-verdicts li"
+    expect(record.locator(noted)).to_have_text(["確認中　名札を作る（その後、期限を8月19日に変更）", "確認中　椅子を返す"])
+    # A judgement made after that correction says nothing of it, and says what came after itself.
+    record.get_by_role("button", name="判断を続ける").first.click()
+    judge_promise(out, "椅子を返す", "そのまま")
+    conclude(p, out, "checking")
+    record = open_record(p, WORKSHOP)
+    expect(record.locator(noted)).to_have_text(["変更済み　名札を作る", "そのまま　椅子を返す"])
+    record.get_by_role("button", name="約束を完了にする").first.click()
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(["変更済み　名札を作る（その後、完了）", "そのまま　椅子を返す"])
+    p.close()
+    # Once a promise was removed, a position does not say which promise it is: no date is said to have changed.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("お礼状を送る", "庶務", "8月10日", True), ("お礼状を送る", "庶務", "8月25日", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(
+        [re.compile("8月10日）（その後、約束を編集）$"), re.compile("8月25日）$")])
+    p.close()
+    # The same when one edit removes it and adds another promise: the list is as long as before.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("お礼状を送る", "庶務", "8月10日", True), ("お礼状を送る", "庶務", "8月25日", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    click(modal, "約束を追加")
+    modal.get_by_label("何をするか").last.fill("机を並べる")
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(
+        [re.compile("8月10日）（その後、約束を編集）$"), re.compile("8月25日）$")])
+    p.close()
+    # A promise added since does not hide what became of a judged one.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "庶務", "8月13日10時", True), ("椅子を返す", "庶務", "", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    click(modal, "約束を追加")
+    modal.get_by_label("何をするか").last.fill("机を並べる")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="約束を完了にする").first.click()
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(["確認中　名札を作る（その後、完了）", "確認中　椅子を返す"])
+    p.close()
+    # A promise completed before the judgement, with the same words, is not the judged one that was removed.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("週報を送る", "庶務", "8月1日", True), ("週報を送る", "庶務", "8月10日", True)], ("庶務",))
+    open_record(p, WORKSHOP).get_by_role("button", name="約束を完了にする").first.click()
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 1).get_by_role("button", name="この欄を外す").click()
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text([re.compile("^確認中　週報を送る.*（その後、約束を編集）$")])
+    p.close()
+    # Another promise that is given the recipient of a removed one is not that promise: neither its date
+    # nor its completion is said of the one that was judged.
+    edited = [re.compile("8月10日）（その後、約束を編集）$"), re.compile("8月25日）（その後、約束を編集）$")]
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("案内を送る", "講師", "8月10日", True), ("案内を送る", "庶務", "8月25日", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    promise_form(p, 0).get_by_label("誰に").fill("講師")
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(edited)
+    open_record(p, WORKSHOP).get_by_role("button", name="約束を完了にする").first.click()
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(edited)
+    p.close()
+    # The same when two promises exchange their recipients.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("案内を送る", "講師", "8月10日", True), ("案内を送る", "庶務", "8月25日", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("誰に").fill("庶務")
+    promise_form(p, 1).get_by_label("誰に").fill("講師")
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(edited)
+    p.close()
+    # Other words for another promise leave this one in its place: its new date is said, and counts.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True), ("椅子を返す", "庶務", "", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+    promise_form(p, 1).get_by_label("何をするか").fill("椅子と机を返す")
+    click(modal, "変更を記録")
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(
+        ["確認中　名札を作る（その後、期限を8月19日に変更）", re.compile("^確認中　椅子を返す.*（その後、約束を編集）$")])
+    open_record(p, WORKSHOP).get_by_role("button", name="判断を続ける").first.click()
+    expect(verdict_of(out, "名札を作る").locator("[aria-pressed=true]")).to_have_text("変更済み")
+    p.close()
+    # A promise that an edit left as it was is still told after another one was removed: its completion
+    # is said. A new date in the edit that removed the other is not: the places no longer say which is which.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("椅子を返す", "庶務", "", True), ("名札を作る", "講師", "8月12日", True),
+                             ("案内を送る", "講師", "8月10日", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_role("button", name="この欄を外す").click()
+    promise_form(p, 1).get_by_label("いつまでに").fill("8月17日")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="約束を完了にする").first.click()
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(
+        [re.compile("^確認中　椅子を返す.*（その後、約束を編集）$"), "確認中　名札を作る（その後、完了）",
+         re.compile("^確認中　案内を送る.*（その後、約束を編集）$")])
+    p.close()
+    # A promise that takes the words of a judged one, in the edit that gives the judged one other words,
+    # is not the judged promise: its completion is not said of it.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True), ("机を並べる", "講師", "8月12日", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    click(open_record(p, WORKSHOP), "内容・連絡先を編集")
+    promise_form(p, 0).get_by_label("何をするか").fill("受付表を作る")
+    promise_form(p, 1).get_by_label("何をするか").fill("名札を作る")
+    click(modal, "変更を記録")
+    open_record(p, WORKSHOP).get_by_role("button", name="約束を完了にする").nth(1).click()
+    expect(open_record(p, WORKSHOP).locator(noted)).to_have_text(
+        ["確認中　名札を作る（その後、約束を編集）", "確認中　机を並べる（その後、約束を編集）"])
+    p.close()
+
+
+def promises_after_replacing(tab):
+    """Replacing the decision with the reported date ends the review of the decision. The promises judged
+    with the news are still there to be dealt with: their verdicts, the texts and the label of a draft stay."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("名札を作る", "講師", "8月12日", True), ("椅子を返す", "庶務", "", True)], ("庶務", "講師"))
+    compare_news(p, MOVED_NEWS)
+    bulk_choice(out, "postponed")
+    out.locator(".advice-item", has_text="講師への文案").get_by_label("この文案を下書きとして記録する").check()
+    conclude(p, out, "postponed")
+    click(out, "新しい日時で決定を置き換える")
+    modal.get_by_label("新しい決定").fill(REPLACED)
+    click(modal, "変更を記録")
+    record = open_record(p, REPLACED)
+    expect(record.locator(".card-body > .line-item .tag", has_text="を選んだときの連絡")).to_have_text(
+        "「自分の決定の日時も変える」を選んだときの連絡")
+    expect(record.locator(".card-body > .recorded-verdicts li")).to_have_text(["確認中　名札を作る", "確認中　椅子を返す"])
+    record.locator(".related.open .line-item", has_text="名札を作る").get_by_role("button", name="この約束を開いて直す").click()
+    modal.get_by_label("いつまでに").first.fill("8月19日")
+    click(modal, "変更を記録")
+    record = open_record(p, REPLACED)
+    expect(record.locator(".card-body > .recorded-verdicts li")).to_have_text(
+        ["確認中　名札を作る（その後、期限を8月19日に変更）", "確認中　椅子を返す"])
+    expect(record).to_contain_text(CAUTION + "「相手ごとの対応案を見る」で今の文案を確認してください。")
+    box = advice_box(record)
+    expect(box.get_by_label("講師への文案")).to_have_value(re.compile(re.escape(CHANGED + "\n・名札を作る（新しい期限　8月19日）")))
+    expect(box).not_to_contain_text("ほかの新着に対する下書き")
+    p.close()
+    # A record without promises of one's own is as it was: the replacement ends the review.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, "懇親会は8月13日の18時から", [], ("庶務",))
+    compare_news(p, "懇親会は8月20日の18時に延期になりました。")
+    conclude(p, out, "postponed")
+    click(out, "新しい日時で決定を置き換える")
+    modal.get_by_label("新しい決定").fill("懇親会は8月20日の18時から")
+    click(modal, "変更を記録")
+    expect(open_record(p, "懇親会は8月20日の18時から")).not_to_contain_text("相手ごとの対応案を見る")
+    p.close()
+    # A judgement left at "checking", then the replacement: the decision is made, and nobody is told it is open.
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("椅子を返す", "庶務", "", True)], ("庶務", "経理"))
+    compare_news(p, MOVED_NEWS)
+    conclude(p, out, "checking")
+    open_record(p, WORKSHOP).get_by_role("button", name="決定を置き換える", exact=True).click()
+    modal.get_by_label("新しい決定").fill(REPLACED)
+    click(modal, "変更を記録")
+    box = advice_box(open_record(p, REPLACED))
+    expect(box.get_by_label("経理への文案")).to_have_value(re.compile("^講習会が、8月13日10時から8月20日15時に変更になりました。"))
+    expect(box.get_by_label("経理への文案")).not_to_have_value(re.compile("確認中"))
+    expect(box.get_by_label("庶務への文案")).to_have_value(re.compile("次の約束は、影響を確認中です。\n・椅子を返す$"))
+    p.close()
+
+
+def promise_edited_under_a_text(tab):
+    """A text written by hand is known to be behind when its promise is edited from the open card."""
+    p = tab()
+    out, modal = p.locator("#comparison"), p.locator("#editor")
+    add_record(p, WORKSHOP, [("椅子を返す", "庶務", "8月12日", True)], ("庶務",))
+    compare_news(p, MOVED_NEWS)
+    judge_promise(out, "椅子を返す", "そのまま")
+    draft = out.get_by_label("庶務への文案")
+    draft.fill("お世話になっております。\n" + draft.input_value())
+    click(out, "連絡先を編集")
+    promise_form(p, 0).get_by_label("いつまでに").fill("8月19日")
+    click(modal, "変更を記録")
+    draft, item = out.get_by_label("庶務への文案"), out.locator(".advice-item")
+    expect(draft).to_have_value(re.compile("^お世話になっております。"))
+    assert STAYS in draft.input_value(), draft.input_value()
+    expect(item).to_contain_text("編集した文案はそのままです。今の判断とは合っていません。")
+    # Anything else that rewrites the texts leaves the warning.
+    out.get_by_label("判断の理由（任意）").fill("確認する")
+    expect(item).to_contain_text("今の判断とは合っていません。")
+    item.get_by_role("button", name="今の判断で作り直す").click()
+    assert STAYS not in draft.input_value() and "お世話に" not in draft.input_value(), draft.input_value()
+    expect(item).not_to_contain_text("今の判断とは合っていません。")
+    p.close()
+
+
+def stays_without_a_promise(tab):
+    """What the news says stays is shown also where no promise could be tied to it, and decides nothing.
+    The hint about promises goes with the choices that have promises."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("案内状を出す", "印刷所", "8月5日", True), ("受付の名札を作る", "", "", True)], ("印刷所",))
+    compare_news(p, MOVED_NEWS + "駐車場の予約は変わりません。受付は変わりません。名札は変わりません。")
+    panel = out.locator(".effects")
+    expect(panel).to_contain_text(re.compile("新しい情報には「駐車場[^」]*」は変わらないとも書かれています。どの約束のことかは読み取れませんでした。"))
+    # Two sentences that both tie to one promise are both tied.
+    expect(panel).not_to_contain_text(re.compile("新しい情報には[^。]*(?:受付|名札)"))
+    expect(verdict_of(out, "案内状を出す").locator("[aria-pressed=true]")).to_have_text("確認中")
+    expect(verdict_of(out, "受付の名札を作る").locator("[aria-pressed=true]")).to_have_text("そのまま")
+    said = out.get_by_text("約束は、上の「記録した約束との関係」で選んだとおりに扱います。")
+    expect(said).to_be_visible()
+    bulk_choice(out, "unrelated")
+    expect(said).to_be_hidden()
+    bulk_choice(out, "kept")
+    expect(said).to_be_visible()
+    p.close()
+
+
+def manner_word_news(tab):
+    """A word that says how something changed is not taken for what changed."""
+    p = tab()
+    out = p.locator("#comparison")
+    add_record(p, WORKSHOP, [("名札を作る", "", "", True)])
+    compare_news(p, "庶務です。講習会が、8月13日の10時から8月20日の15時に再度変更になりました。")
+    expect(out.locator(".review-result .moved .job")).to_have_text("講習会")
+    expect(verdict_of(out, "名札を作る").get_by_role("button")).to_have_text(["変える", "そのまま", "確認中"])
+    p.close()
+
+
+def promise_rules(tab, shot):
+    outdated_drafts(tab)
+    latest_judgement(tab)
+    undated_change(tab)
+    corrected_before_replacing(tab)
+    closed_items(tab, shot)
+    corrected_promise(tab, shot)
+    same_change_again(tab)
+    premise_moved(tab)
+    sender_and_edited_text(tab, shot)
+    stored_sender_on_record(tab)
+    found_sender_is_kept(tab)
+    another_thing_same_dates(tab)
+    another_promise_in_place(tab)
+    finished_card_follows(tab)
+    promises_after_replacing(tab)
+    promise_edited_under_a_text(tab)
+    stays_without_a_promise(tab)
+    manner_word_news(tab)
+    sample_is_unchanged(tab)
+    replaced_after_judging(tab)
+    same_words(tab, shot)
+    same_words_open_card(tab)
+    concluded_after_removal(tab)
+    record_list_note(tab)
+    own_promises_only(tab)
+    defaults_table(tab)
+    resumed_review(tab)
+    corrected_after_moved(tab)
+
+
 def tied_promise(p, shot):
     """A promise at the time that moved is listed for that reason, and no text says that it stands."""
     out, modal, confirm = p.locator("#comparison"), p.locator("#editor"), p.locator("#confirm")
+    add_record(p, "棚卸しは7月2日の13時から", contacts=("倉庫係",))
+    compare_news(p, "棚卸しは7月4日の9時に延期になりました。")
+    click(out, "自分の決定・約束はそのまま")
+    expect(out.locator(".advice-item")).to_contain_text("文案は出していません")
+    expect(out.get_by_label("倉庫係への文案")).to_be_empty()
+    bulk_choice(out, "checking")
     p.locator('[data-page="records"]').click()
     click(p, "記録を追加")
     modal.get_by_label("決定したこと").fill("監査の立ち会いは6月3日の14時から。報告書の初稿は6月10日に出す")
@@ -1406,10 +2877,18 @@ def tied_promise(p, shot):
     compare_news(p, "監査の立ち会いは6月5日の9時に延期になりました。")
     click(out, "監査室を連絡先に加える")
     click(modal, "変更を記録")
-    click(out, "自分の決定・約束はそのまま")
-    expect(out.locator(".advice-item")).to_contain_text("文案は出していません")
-    expect(out.get_by_label("監査室への文案")).to_be_empty()
-    click(out, "自分の決定・約束の日時も変える")
+    click(out, "自分の決定はそのまま")
+    # Neither promise is written as standing before the person says so.
+    draft = out.get_by_label("監査室への文案")
+    expect(draft).to_have_value(re.compile("次の約束は、影響を確認中です。\n・会議室を押さえる[^\n]*\n・報告書の初稿を出す"))
+    assert "引き受けた作業" not in draft.input_value() and "維持します" not in draft.input_value()
+    # Saying by hand that it stands is the person's call. The reason stays beside the control.
+    judge_promise(out, "会議室を押さえる", "そのまま")
+    expect(draft).to_have_value(re.compile("今の予定を維持します。\n・会議室を押さえる[^\n]*\n次の約束は、影響を確認中です。\n・報告書の初稿を出す"))
+    expect(out.locator(".effects li", has_text="会議室")).to_contain_text("変わる前の日時（6月3日14時）と一致")
+    click(out, "自分の決定の日時も変える")
+    judge_promise(out, "会議室を押さえる", "変える")
+    judge_promise(out, "報告書の初稿を出す", "確認中")
     click(out, "この判断を記録")
     click(confirm, "変更・延期を記録")
     expect(out.locator(".stale .line-item")).to_have_count(1)
@@ -1486,6 +2965,18 @@ def check_legacy(tab, directory):
         p.close()
 
 
+# Each page fixes its own date. Playwright's clock call does not return in Edge
+# once another tab that downloaded a file is still open.
+FIXED_DATE = """(() => {
+  const at = %d, Real = Date;
+  class Fixed extends Real {
+    constructor(...given) { if (given.length) super(...given); else super(at); }
+    static now() { return at; }
+  }
+  window.Date = Fixed;
+})()"""
+
+
 def run(browser, args, width, height):
     # WebKit's network emulation blocks local file navigation and File.text()
     # as well. Intercept all non-document requests in every engine.
@@ -1513,7 +3004,7 @@ def run(browser, args, width, height):
         p.on("pageerror", lambda e: errors.append(str(e)))
         p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         p.set_default_timeout(4500)
-        p.clock.set_fixed_time(datetime(2030, 4, day, 1, tzinfo=timezone.utc))
+        p.add_init_script(FIXED_DATE % int(datetime(2030, 4, day, 1, tzinfo=timezone.utc).timestamp() * 1000))
         p.goto(FILE)
         assert p.url == FILE
         expect(p.locator("#draft")).to_be_empty()
@@ -1587,6 +3078,8 @@ def run(browser, args, width, height):
             raws.append(fair_day_one(p, shot, choose))
             p.close()
         fair_day_two(tab, raws, shot)
+        each_promise(tab, shot)
+        promise_rules(tab, shot)
         p = tab(11)
         tied_promise(p, shot)
         isolated(p)

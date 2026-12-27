@@ -75,6 +75,10 @@ _PATTERNS = {
     "named": rf"({_NAME}(?:{_LINK}{_NAME}){{0,4}})(?=(は|が(?![^、]{{0,14}}?(?:ため|ので))|を|も|だけ|のみ|について|に関し|の件|です|でした|"
              rf"[、，,:】」|]|{_MOVED}|$))",
     "link": _LINK,
+    # "再度変更", "急遽延期" and "急遽、" say how or how far something moved, not what: such a word right
+    # before the change, or set off by a comma or the end of its clause, names nothing. As a topic
+    # ("今回は") it is a name.
+    "manner": rf"^(?:再度|再々|再三|再|急遽|至急|突然|一旦|一時|当面|一部|全面|大幅|若干|結局|今回|今般)(?:{_MOVED}|[、，,]|$)",
     # "デモの開始時刻" and "デモの延期の連絡" are about the demo.
     "plan": rf"(?:の?(?:件|日程|日時|日取り|日にち|日付|時刻|時間|時期|開始|スタート|開催|実施|予定|期日|期限|締め?切り?|スケジュール|当日|日)|"
             rf"の?(?:{_MOVED})(?:後|の?(?:連絡|お知らせ|知らせ|通知|相談|案内|依頼|要望|決定))?)+$"
@@ -203,7 +207,7 @@ def _names(bare):
     for m in _RX["named"].finditer(bare):
         label = _RX["caption"].sub("", m[1])
         words = [w for w in _RX["link"].split(_RX["plan"].sub("", m[1])) if w and not _RX["plan"].fullmatch(w)]
-        if words:
+        if words and not (len(words) == 1 and _RX["manner"].search(m[1] + (m[2] or ""))):
             found.append(dict(head=words[-1], about=words[:-1], object=m[2] == "を", at=m.start(),
                               label=label or words[-1]))
     return found

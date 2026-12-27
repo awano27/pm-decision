@@ -278,9 +278,234 @@ const task = {who:'自分', to:'営業', what:'確認後に回答', due:'', cond
     const blank = {to:'受付',state:'draft',text:'',done:false}, plain = {content:'点検は3日の10時から'};
     const move = {subject:'点検',before:'3日10時',after:'5日14時',state:'moved',main:true};
     const kept = own => book.instructions(blank,'kept',plain,null,move,false,own);
-    assert.equal(kept({promises:['鍵を返す']}).text,'点検が、3日10時から5日14時に変更になりました。次の約束は、今の予定を維持します。\n・鍵を返す');
-    assert.ok(!kept({promises:[]}).text.includes('点検の予定は維持'));
+    assert.equal(kept({tasks:[{name:'鍵を返す',verdict:'kept'}]}).text,'点検が、3日10時から5日14時に変更になりました。次の約束は、今の予定を維持します。\n・鍵を返す');
+    assert.ok(!kept({tasks:[]}).text.includes('点検の予定は維持'));
     assert.deepEqual([kept({conflict:'理由'}).text,kept({conflict:'理由'}).hint],['','理由']);
+  }
+  {
+    // Defaults assume nothing. Only what the news says stays, and a date already corrected, are not open.
+    const effect = (stays,reasons=[]) => ({stays,reasons});
+    for (const reasons of [[],['reason']]) {
+      assert.equal(book.defaultVerdict(effect(undefined,reasons),false),'checking');
+      assert.equal(book.defaultVerdict(effect('list',reasons),false),'kept');
+      assert.equal(book.defaultVerdict(effect(undefined,reasons),true),'revised');
+      assert.equal(book.defaultVerdict(effect('list',reasons),true),'revised');
+    }
+  }
+  {
+    // New optional fields: a closed item, who sent the news, and a fourth verdict. Files without them load as before.
+    const plain = value => JSON.parse(JSON.stringify(value));
+    const promises = [{who:'',to:'営業',what:'鍵を返す',due:'3日',condition:'',done:false,mine:true},
+      {who:'',to:'総務',what:'名簿を作る',due:'6日',condition:'',done:false,mine:true}];
+    const tasks = [book.snapshot(promises[0],0,'checking'),book.snapshot(promises[1],1,'revised')];
+    const row = book.create({content:'点検は3日の10時から',tracked:true,promises});
+    const sign = await book.key(row,'点検は5日に変わりました');
+    const judged = book.judge(row,{key:sign,news:'',action:'checking',reason:'',tasks,sender:'営業'},today);
+    const closed = book.settle(judged,0,0);
+    assert.equal(closed.history.length,judged.history.length,'no new event');
+    const entry = closed.history[0].tasks[0];
+    assert.deepEqual([entry.verdict,entry.was,typeof entry.settled],['kept','checking','string']);
+    assert.deepEqual(plain(closed.history[0].tasks[1]),plain(tasks[1]));
+    assert.equal(judged.history[0].tasks[0].verdict,'checking','the earlier version is not rewritten');
+    assert.throws(()=>book.settle(closed,0,0),'nothing is left to close');
+    assert.throws(()=>book.settle(closed,0,1),'a changed promise is not an open item');
+    const [reread] = book.read(book.dump([closed],[closed.id],{}));
+    assert.deepEqual(plain(reread.history[0]),plain(closed.history[0]));
+    assert.equal(reread.history[0].sender,'営業');
+    const text = book.markdown([reread]);
+    assert.ok(text.includes('そのまま ・ 鍵を返す ・ 営業へ ・ 期限 3日 ・ 「確認中」から変更 ') && text.includes('知らせてきた相手'),text);
+    assert.ok(text.includes('変更済み ・ 名簿を作る'));
+    const file = JSON.parse(book.dump([closed],[closed.id],{}));
+    const event = file.records[0].history[0];
+    const load = () => book.read(JSON.stringify(file))[0].history[0];
+    for (const broken of [{...entry,was:undefined},{...entry,settled:undefined},{...entry,was:'kept'},{...entry,was:'revised'},
+        {...entry,was:1},{...entry,settled:'2030-04-11'},{...entry,settled:5},{...entry,verdict:'checking'},{...entry,verdict:'moved'}]) {
+      event.tasks = [broken];
+      assert.throws(load,JSON.stringify(broken));
+    }
+    delete event.tasks;
+    for (const sender of [1,null,['営業'],{}]) {
+      event.sender = sender;
+      assert.throws(load,'the sender is a string');
+    }
+    event.sender = '';
+    assert.equal(load().sender,'');
+    delete event.sender;
+    assert.ok(!('sender' in load()) && !('tasks' in load()));
+    assert.ok(!book.markdown(book.read(JSON.stringify(file))).includes('知らせてきた相手'));
+    assert.deepEqual([book.choiceName('kept',true),book.choiceName('kept',false),book.choiceName('postponed',[1]),book.choiceName('replaced',true)],
+      ['自分の決定はそのまま','自分の決定・約束はそのまま','自分の決定の日時も変える','決定を置き換え']);
+  }
+  {
+    // A sentence about the decision stays beside the promises when only a premise moved.
+    const blank = {to:'受付',state:'draft',text:'',done:false}, plain = {content:'公開は金曜の午前'};
+    const move = {subject:'検証環境',before:'水曜',after:'木曜',state:'moved',main:false};
+    const own = {allKept:false,tasks:[{name:'ログを保管する',verdict:'checking'}]};
+    const write = (c,action,told) => book.instructions(c,action,plain,null,move,told,own);
+    const tail = '次の約束は、影響を確認中です。\n・ログを保管する';
+    const base = '検証環境が、水曜から木曜に変更になりました。';
+    assert.equal(write(blank,'postponed',false).text,base + 'これに伴い、公開の予定を変更することにしました。（新しい日時を記入。未定ならその旨）' + tail);
+    assert.equal(write(blank,'checking',false).text,base + '公開の予定への影響を確認中です。' + tail);
+    assert.equal(write(blank,'checking',true).text,'検証環境を水曜から木曜に変更する件、承知しました。公開の予定への影響を確認しています。' + tail);
+    assert.equal(write(blank,'postponed',true).text,'検証環境を水曜から木曜に変更する件、承知しました。' + tail);
+    const sent = {...blank,state:'sent'};
+    const stands = {allKept:true,tasks:[{name:'ログを保管する',verdict:'kept'}]};
+    assert.equal(book.instructions(sent,'postponed',plain,null,move,false,stands).label,'訂正案');
+    // A date that was corrected is a correction of what was sent, under any choice, with no blank to fill.
+    const revised = {allKept:false,tasks:[{name:'ログを保管する（期限　26日）',verdict:'revised'}]};
+    for (const action of ['checking','postponed','kept']) {
+      const guide = book.instructions(sent,action,plain,null,move,false,revised);
+      assert.equal(guide.label,'訂正案');
+      assert.ok(guide.text.endsWith('次の約束は、日時を変更しました。\n・ログを保管する（期限　26日）'),guide.text);
+    }
+  }
+  {
+    // What makes a recorded text outdated. A list of the person's own after it names no promise.
+    const own = {allKept:false,tasks:[{name:'鍵を返す',verdict:'kept'}],nameOf:t=>t.what};
+    // The promises as they were judged when the text was recorded. One of them is gone since.
+    const then = [{what:'鍵を返す',verdict:'kept'},{what:'名簿を作る',verdict:'kept'}];
+    const said = '次の約束は、今の予定を維持します。\n・鍵を返す';
+    assert.ok(!book.outdated(said + '\nよろしくお願いします。\n持ち物\n・傘',own,then));
+    assert.ok(book.outdated(said + '\n・名簿を作る',own,then),'a promise that is gone');
+    assert.ok(book.outdated(said + '\n・名簿を作る（6日に渡します）',own,then),'a promise that is gone, with words added');
+    assert.ok(!book.outdated(said + '\n・名簿を作る',own),'a judgement without verdicts says nothing about it');
+    assert.ok(book.outdated('次の約束は、影響を確認中です。\n・鍵を返す',own));
+    assert.ok(!book.outdated('予定を変更することにしました。' + said,own,then),'the decision and the promises are two statements');
+    // What the person wrote is theirs: words after the name, such as a date filled in, and a line of their own.
+    assert.ok(!book.outdated(said + '（6日の朝に返します）',own,then),'words added after the name');
+    assert.ok(!book.outdated(said + '\n・受付には私から伝えます',own,then),'a line that names no promise of the record');
+    assert.ok(book.outdated('次の約束は、影響を確認中です。\n・鍵を返す（6日の朝に返します）',own,then),'the verdict of a named promise still counts');
+    // The name of a promise carries its date. One whose date was taken away since has a shorter name
+    // that the old line begins with: the line is still about the promise as it was.
+    const dated = [{what:'鍵を返す（期限　5日）',verdict:'kept'}];
+    assert.ok(book.outdated(said + '（期限　5日）',own,dated),'a date that the promise no longer has');
+    assert.ok(book.outdated(said + '（期限　5日）　朝に返します',own,dated),'the same, with words added');
+    const both = {...own,tasks:[...own.tasks,{name:'鍵を返す（期限　5日）',verdict:'kept'}]};
+    assert.ok(!book.outdated(said + '（期限　5日）',both,dated),'a promise that is open as it was');
+    assert.ok(book.outdated('次の約束は、影響を確認中です。\n・鍵を返す（期限　5日）',both,dated),'the longest name decides whose verdict counts');
+  }
+  {
+    // A verdict per promise is stored with a snapshot of the promise. Older files have none and load as before.
+    const plain = value => JSON.parse(JSON.stringify(value));
+    const promises = [{who:'',to:'営業',what:'鍵を返す',due:'3日',condition:'',done:false,mine:true},
+      {who:'',to:'総務',what:'名簿を作る',due:'',condition:'承認後',done:false,mine:true}];
+    const tasks = [book.snapshot(promises[0],0,'kept'),book.snapshot(promises[1],1,'moved')];
+    assert.deepEqual(Object.keys(tasks[0]),['index','what','to','due','condition','verdict']);
+    const row = book.create({content:'点検は3日の10時から',tracked:true,promises});
+    const sign = await book.key(row,'点検は5日に変わりました');
+    const judged = book.judge(row,{key:sign,news:'点検は5日に変わりました',action:'checking',reason:'',tasks},today);
+    const [reread] = book.read(book.dump([judged],[judged.id],{}));
+    assert.deepEqual(plain(reread.history.at(-1).tasks),plain(tasks));
+    assert.ok(book.markdown([reread]).includes('そのまま ・ 鍵を返す ・ 営業へ ・ 期限 3日'));
+    // Only a change of verdict is enough to append progress. Without one nothing is added.
+    const update = {key:sign,news:'',action:'checking',reason:'',progress:true,tasks};
+    assert.equal(book.judge(judged,update,today),judged);
+    const moved = book.judge(judged,{...update,tasks:[{...tasks[0],verdict:'moved'}]},today);
+    assert.equal(moved.history.at(-1).tasks[0].verdict,'moved');
+    // A conclusion never takes over the verdicts of an earlier judgement.
+    for (const later of [undefined,[]]) {
+      const concluded = book.judge(judged,{key:sign,news:'',action:'kept',reason:'',tasks:later},today);
+      assert.equal(concluded.history.at(-1).tasks,undefined);
+      assert.ok(!JSON.stringify(concluded.history.at(-1)).includes('tasks'));
+      assert.equal(book.latest(concluded).get(sign).tasks,undefined);
+    }
+    const file = JSON.parse(book.dump([judged],[judged.id],{}));
+    const entry = file.records[0].history.at(-1);
+    const load = () => book.read(JSON.stringify(file))[0].history.at(-1).tasks;
+    delete entry.tasks;
+    assert.equal(load(),undefined);
+    entry.tasks = [];
+    assert.equal(load(),undefined);
+    // Unknown keys are dropped. Missing snapshot fields are empty, so they match no filled promise.
+    entry.tasks = [{index:0,what:'鍵を返す',verdict:'kept',row:'f'.repeat(32),extra:1}];
+    assert.deepEqual(plain(load()),[{index:0,what:'鍵を返す',to:'',due:'',condition:'',verdict:'kept'}]);
+    assert.equal(book.verdictsFor(promises,load()).size,0);
+    const long = 'あ'.repeat(20001);
+    for (const broken of [{...tasks[0],verdict:'done'},{...tasks[0],index:-1},{...tasks[0],index:'0'},{...tasks[0],index:2**53},
+        {...tasks[0],what:' '},{...tasks[0],what:long},{...tasks[0],to:1},{...tasks[0],due:null},{...tasks[0],condition:long},null]) {
+      entry.tasks = [broken];
+      assert.throws(load,'verdicts are validated');
+    }
+    entry.tasks = 'kept';
+    assert.throws(load);
+    assert.throws(()=>book.judge(row,{key:sign,news:'',action:'unrelated',reason:'',tasks},today),'unrelated news decides nothing');
+  }
+  {
+    // A verdict applies only to the promise as it was. The position only separates fully equal promises.
+    const task = (what,to,extra={}) => ({who:'',to,what,due:'',condition:'',done:false,mine:true,...extra});
+    const found = (promises,judged) => Array.from(book.verdictsFor(promises,judged),([index,t])=>[index,t.verdict]).sort();
+    const a = task('資料を送る','営業'), b = task('資料を送る','総務');
+    const both = [book.snapshot(a,0,'kept'),book.snapshot(b,1,'moved')];
+    assert.deepEqual(found([a,b],both),[[0,'kept'],[1,'moved']]);
+    assert.deepEqual(found([b],both),[[0,'moved']],'the first one was deleted');
+    assert.deepEqual(found([b,a],both),[[0,'moved'],[1,'kept']]);
+    for (const edit of [{what:'資料を直す'},{to:'広報'},{due:'6日'},{condition:'承認後'},{done:true},{mine:false}])
+      assert.deepEqual(found([{...a,...edit},b],both),[[1,'moved']],JSON.stringify(edit));
+    const twins = [book.snapshot(a,0,'kept'),book.snapshot(a,1,'moved')];
+    assert.deepEqual(found([a,a],twins),[[0,'kept'],[1,'moved']]);
+    // Equal promises are one group: paired in order, whatever their positions became.
+    assert.deepEqual(found([a,a,b],[book.snapshot(a,1,'kept'),book.snapshot(a,2,'moved')]),[[0,'kept'],[1,'moved']]);
+    assert.deepEqual(found([a],[book.snapshot(a,0,'kept'),book.snapshot(a,1,'kept')]),[[0,'kept']]);
+    assert.deepEqual(found([a,a],[book.snapshot(a,0,'kept')]),[],'which of them was judged cannot be told');
+    assert.deepEqual(found([a],twins),[],'which of two equal promises is left cannot be told');
+    assert.deepEqual(found([task('掃除','',{done:true}),a,a],[book.snapshot(a,0,'kept')]),[],'none at the stored position');
+    assert.deepEqual(found([a],[]),[]);
+  }
+  {
+    // After a verdict, a promise is followed through the lists of promises before each edit.
+    const p = (what,to,due,more) => ({who:'',to,what,due,condition:'',done:false,mine:true,...more});
+    const a = p('案内を送る','講師','8月10日'), b = p('案内を送る','庶務','8月25日'), c = p('椅子を返す','庶務','');
+    const later = {...a,due:'8月19日'}, desks = p('机を並べる','庶務','');
+    const due = (lists,index) => book.follow(lists,index)?.now.due ?? null;
+    assert.equal(due([[a,b],[later,b]],0),'8月19日');
+    assert.equal(book.follow([[a,b],[later,b]],0).then.due,'8月10日');
+    assert.equal(due([[a,b],[a,b,c],[{...later,done:true},b,c]],0),'8月19日','a promise added at the end moves nothing');
+    assert.equal(due([[a,c],[later,{...c,what:'椅子と机を返す'}]],0),'8月19日','other words for another promise');
+    // A removed promise moves the later ones up. One that the edit left as it was is found where it stands now.
+    assert.equal(due([[a,b,c],[a,b],[later,b]],0),'8月19日','a later one was removed before');
+    assert.equal(book.follow([[c,a],[a],[{...a,done:true}]],1).now.done,true,'an earlier one was removed before');
+    assert.equal(book.follow([[c,a],[a,desks]],1).at,0,'one removed and one added');
+    // The editor never moves a promise down: what reads the same at a later place is another promise.
+    assert.equal(due([[a,c],[c,a],[c,later]],0),null,'moved down, as only a file can have it');
+    assert.equal(book.follow([[a,c],[{...a,what:'名札を作る'},a]],0),null,'another one took its words');
+    assert.equal(book.follow([[a,b],[{...a,to:'庶務'},{...b,to:'講師',due:a.due}]],0),null,'another one took its recipient');
+    // One that the same edit changed cannot be told from another that took its place.
+    assert.equal(due([[a,b],[{...b,to:'講師'}]],0),null,'the other one took its recipient');
+    assert.equal(due([[a,b,c],[later,b]],0),null,'a new date in the edit that removed another');
+    assert.equal(due([[a,b],[{...a,done:true}]],0),null,'completed in the edit that removed another');
+    assert.equal(due([[a,b],[b,desks]],0),null,'removed, another one added');
+    assert.equal(due([[a,b],[b,later]],0),null,'removed and written again at the end');
+    // Other words or another recipient make another promise, at any step.
+    assert.equal(due([[a,b],[{...a,to:'庶務'},{...b,to:'講師'}]],0),null,'recipients exchanged');
+    assert.equal(due([[a,c],[{...a,what:'名札を作る'},c],[later,c]],0),null,'named back later');
+    // Two promises with the same words and recipient cannot be told apart.
+    const twin = {...a,due:'8月25日'};
+    assert.equal(due([[a,twin,c],[{...twin,due:'8月27日'},c,desks]],0),null);
+    assert.equal(due([[a,c],[later,c,twin]],0),null,'a twin added later');
+    assert.equal(due([[a,a],[a,later]],1),null);
+    // Only a promise of mine is followed.
+    assert.equal(due([[a,b],[{...later,mine:false},b]],0),null);
+    assert.equal(due([[{...a,mine:false},b],[later,b]],0),null);
+    assert.equal(due([[a,b],[a,b]],5),null,'no promise at that place');
+  }
+  {
+    // Drafts name each promise under its verdict. A recorded text is kept until it says something else.
+    const blank = {to:'受付',state:'draft',text:'',done:false}, plain = {content:'点検は3日の10時から'};
+    const move = {subject:'点検',before:'3日10時',after:'',state:'undecided',main:true};
+    const own = {allKept:false,tasks:[{name:'鍵を返す',verdict:'kept'},{name:'名簿を作る',verdict:'moved'}]};
+    const draft = book.instructions(blank,'postponed',plain,null,move,false,own).text;
+    assert.equal(draft,'点検（3日10時）が延期になりました。新しい日時は未定です。次の約束は、今の予定を維持します。\n・鍵を返す\n' +
+      '次の約束は、日時を変更します。\n・名簿を作る（新しい日時を記入。未定ならその旨）');
+    const recorded = {...blank,followup:'postponed',text:draft + '\nよろしくお願いします。'};
+    assert.equal(book.instructions(recorded,'postponed',plain,null,move,false,own).text,recorded.text);
+    const changed = {...own,tasks:[{name:'鍵を返す',verdict:'moved'},own.tasks[1]]};
+    assert.notEqual(book.instructions(recorded,'postponed',plain,null,move,false,changed).text,recorded.text);
+    const sent = {...blank,state:'sent'}, label = verdict => book.instructions(sent,'postponed',plain,null,move,false,
+      {allKept:false,tasks:[{name:'鍵を返す',verdict}]}).label;
+    assert.deepEqual([label('kept'),label('checking'),label('moved')],['状況説明案','訂正案','訂正案']);
+    const nobody = {allKept:false,tasks:[]};
+    assert.ok(!book.instructions(blank,'kept',plain,null,move,false,nobody).text.includes('引き受けた作業'));
+    assert.ok(book.instructions(blank,'kept',plain,null,move,false,{allKept:true,tasks:[]}).text.includes('引き受けた作業'));
   }
   assert.deepEqual(Array.from(book.parties('受付は警備班、清掃は業者、音響は技術でお願いします。')).sort(),['技術','業者','警備班'].sort());
   assert.deepEqual(Array.from(book.parties('提出は紙でお願いします。')),[],'one pair alone names nobody');

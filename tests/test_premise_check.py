@@ -111,6 +111,26 @@ class ProjectTracking(unittest.TestCase):
             for name in expected:
                 self.assertTrue(any(name in found for found in actual), (text, actual))
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is optional for browser checks")
+    def test_browser_tells_whether_two_names_are_one_thing(self):
+        one = [("講習会", "講習会の日程"), ("機材の点検", "機材点検"), ("支店の備品の点検", "支店の備品点検"),
+               ("支店の備品の点検", "支店備品の点検"), ("倉庫の在庫の確認の会", "倉庫の在庫確認の会"),
+               ("本社への報告", "本社の報告"), ("本社への報告", "本社報告"), ("支社からの回答", "支社よりの回答"),
+               ("支社への当日の連絡", "支社への連絡")]
+        other = [("講習会", "懇親会"), ("講習会", "講習会の懇親会"), ("講習会", "新人の講習会"),
+                 ("新人研修の会", "新人の研修会"), ("支店長の会議の資料", "支店の長会議の資料"),
+                 ("本社への報告", "本社からの報告"), ("取引先への連絡の確認", "取引先からの連絡確認"),
+                 ("支社への当日の連絡", "支社からの当日の連絡"), ("工場への予定の通知", "工場よりの予定の通知")]
+        pairs = [(a, b, True) for a, b in one] + [(a, b, False) for a, b in other]
+        script = premise_check.browser_source((ROOT / "web/premise.js").read_text(encoding="utf-8"))
+        script += "\nconst pairs = " + json.dumps([[a, b] for a, b, _ in pairs]) + ";\n"
+        script += "process.stdout.write(JSON.stringify(pairs.map(([a, b]) => "
+        script += "[PremiseCheck.sameThing(a, b), PremiseCheck.sameThing(b, a)])));"
+        result = subprocess.run(["node", "-"], input=script, capture_output=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr[-1500:])
+        for (a, b, same), actual in zip(pairs, json.loads(result.stdout)):
+            self.assertEqual(actual, [same, same], (a, b))
+
     def test_cli_explicit_tracking_of_completed_case_expires_after_local_day(self):
         before = self.approvals.read_bytes()
         parser = argparse.ArgumentParser()

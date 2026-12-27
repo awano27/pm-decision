@@ -67,7 +67,7 @@ def reply_flow(page, engine, shot):
     expect(source).to_have_value(SOURCE)
     expect(draft).to_have_value(REPLY)
     expect(result.locator(".findings li")).to_have_count(2)
-    for word in ("対象", "確約", "リリース", "見込み", "新しい約束"):
+    for word in ("作業が変わっています", "確約", "リリース", "見込み", "新しい約束"):
         expect(result).to_contain_text(word)
     expect(result.locator("mark")).to_have_count(3)
     expect(page.get_by_role("button", name="決定・約束を記録", exact=True)).to_have_count(1)
@@ -332,8 +332,8 @@ def add_case(page, shot):
             expect(advice.nth(i)).to_contain_text(label)
     expect(advice.nth(2).locator("textarea")).to_have_count(0)
     advice.first.locator("textarea").fill("日程の確認中です。補足は口頭でお伝えします。")
-    for action, expected in [("自分の決定・約束はそのまま", "訂正は不要"), ("別件", "連絡の変更はありません"),
-                             ("自分の決定・約束の日時も変える", "訂正案"), ("確認中", "状況説明案")]:
+    for action, expected in [("自分の決定はそのまま", "訂正は不要"), ("別件", "連絡の変更はありません"),
+                             ("自分の決定の日時も変える", "訂正案"), ("確認中", "状況説明案")]:
         click(result, action)
         expect(result).to_contain_text(expected)
     expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
@@ -352,7 +352,9 @@ def add_case(page, shot):
     click(result, "判断を続ける")
     expect(advice).to_have_count(3)
     expect(advice.first.locator("textarea")).to_have_value("日程の確認中です。補足は口頭でお伝えします。")
-    click(result, "自分の決定・約束はそのまま")
+    click(result, "自分の決定はそのまま")
+    # The choice is about the decision. That the promise stands, the person says on the promise itself.
+    result.locator(".effects .verdict button[value=kept]").click()
     for item in [advice.first, advice.nth(1)]:
         proposal = item.locator("textarea").input_value()
         assert "維持" in proposal and "確認中" not in proposal and "お待ち" not in proposal
@@ -443,7 +445,7 @@ def round_trip(page, url, shot):
     expect(page.locator("#target")).to_have_value("all")
     page.locator("#news").fill(NEWS + "。")
     click(page, "見直す決定を探す")
-    expect(page.locator("#comparison")).to_contain_text("記録済み（自分の決定・約束はそのまま）")
+    expect(page.locator("#comparison")).to_contain_text("記録済み（自分の決定はそのまま）")
     page.locator("#news").fill("QA環境の復旧は金曜の夕方に変更します。")
     click(page, "見直す決定を探す")
     expect(page.locator("#comparison")).to_contain_text("見直し候補")
@@ -574,7 +576,7 @@ def record_from_reply(page):
     click(page, "見直す決定を探す")
     click(page, "判断を続ける")
     expect(page.locator("#comparison")).to_contain_text(NEWS)
-    click(page, "自分の決定・約束はそのまま")
+    click(page, "自分の決定はそのまま")
     click(page, "この判断を記録")
     click(page, "記録を開く")
     click(page, "期限を終了")

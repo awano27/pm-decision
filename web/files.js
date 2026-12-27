@@ -22,7 +22,7 @@ function exportPanel(preselectedId) {
   const first = getRow(preselectedId);
   const records = first ? [first,...ui.rows.filter(row=>row !== first)] : ui.rows;
   const controls = records.map(row=>{
-    const item = box((row.project ? short(row.project,32) + '　' : '') + short(Notebook.title(row),90),row.id === preselectedId);
+    const item = box((row.project ? short(row.project,32) + '　' : '') + short(Notebook.title(row),90),row.id === preselectedId || records.length === 1);
     const names = [...new Set([...row.contacts,...row.promises].map(c=>c.to).filter(Boolean))];
     const state = Notebook.active(row) && Notebook.pending(row).length ? '確認中' : Notebook.status(row);
     const meta = !row.content && !row.contacts.length && row.promises.length <= 3
@@ -34,15 +34,18 @@ function exportPanel(preselectedId) {
     list.append(item.label);
     return {row,control:item.control};
   });
-  const all = box('すべて選択');
+  const bodyNames = {source:'原文',news:'新着',past:'過去の連絡文'};
+  const all = box('すべて選択（記録だけ。連絡の文案や原文は、下で別に選びます）');
   const count = el('span','muted');
   const drafts = el('div','draft-options');
   const history = summary('');
   history.className = 'draft-history';
-  const extras = {source:box('受け取った原文'),news:box('新着'),past:box('過去の連絡文')};
+  const extras = {source:box('受け取った原文'),news:box('新着の文（見直しに貼り付けた新しい情報）'),past:box('過去の連絡文')};
   for (const [key,item] of Object.entries(extras)) item.control.id = 'include-' + key;
   const bodies = el('fieldset','subform body-options',el('legend','','追加する本文を選ぶ（任意）'),
     drafts,history,el('div','row',...Object.values(extras).map(item=>item.label)),
+    hint('記録に原文を残していても、ファイルに入れるかは保存のたびに選びます。渡す相手や保存先に合わせるためです。'),
+    hint('見直しで見つかった変更（何が、いつからいつに）は、判断と一緒にいつも入ります。新着の文は、選んだときだけ入ります。'),
     hint('過去の連絡文は送信確認済み・送信不明の文です。原文と過去の連絡文には変更前の版も含みます。'));
   const scope = el('div','note');
   scope.setAttribute('role','status');
@@ -56,7 +59,7 @@ function exportPanel(preselectedId) {
   problem.setAttribute('role','alert');
   const confirmation = el('div','');
   confirmation.setAttribute('role','status');
-  const json = button('JSONを保存','primary compact',()=>save('json'),'down');
+  const json = button('JSONを保存','primary compact',saveJSON,'down');
   const md = button('Markdownを書き出す','outline compact',()=>save('md'),'down');
   let rows = [], choices = [];
 
@@ -91,7 +94,7 @@ function exportPanel(preselectedId) {
         const details = c.text.length > 56 || c.to.length > 48
           ? summary('宛先と全文を確認',el('strong','',c.to),el('p','preserve',c.text)) : null;
         (current ? drafts : history).append(el('div','',item.label,details));
-        choices.push({row,to:c.to,current,control:item.control});
+        choices.push({row,to:c.to,text:c.text,current,control:item.control});
       });
     }
     for (const row of rows) {
@@ -143,6 +146,7 @@ function exportPanel(preselectedId) {
     return '記録' + rows.length + '件-' + (labels.join('-') || '基本のみ');
   }
   function names(items) { return short([...new Set(items.map(item=>item.to))].join('、'),70); }
+  let contents = '';
   function refreshSelection() {
     json.disabled = md.disabled = !rows.length;
     problem.replaceChildren();
@@ -150,36 +154,56 @@ function exportPanel(preselectedId) {
     const omitted = omittedDrafts();
     const previous = choices.filter(item=>!item.current);
     const omittedPrevious = previous.filter(item=>!item.control.checked).length;
-    const included = Object.values(extras).filter(item=>item.control.checked).map(item=>item.label.textContent);
+    const included = Object.keys(extras).filter(key=>extras[key].control.checked).map(key=>bodyNames[key]);
     const current = choices.length - previous.length;
     const selected = current - omitted.length;
-    summaryLine.textContent = rows.length ? '記録' + rows.length + '件を平文で保存' +
+    summaryLine.textContent = rows.length ? '記録' + rows.length + '件を保存' +
       (current ? ' ・ 下書き本文' + selected + '/' + current + '件' : '')
       : '保存する記録を選んでください';
-    if (omitted.length) summaryLine.append(el('br'),'含めない下書き ' + omitted.length + '件　' + short(names(omitted),16));
+    if (omitted.length) summaryLine.append(el('br'),el('strong','omitted','含めない文案・下書き ' + omitted.length + '件　' + short(names(omitted),16)));
     if (current) included.unshift('下書き' + selected + '件');
     if (previous.length > omittedPrevious) included.push('変更前の下書き' + (previous.length - omittedPrevious) + '件');
-    scope.replaceChildren(el('strong','',rows.length ? ['記録' + rows.length + '件',...included].join(' ・ ') : '保存する記録を選んでください。'));
+    contents = rows.length ? ['記録' + rows.length + '件',...included].join(' ・ ') : '保存する記録を選んでください。';
+    scope.replaceChildren(el('strong','',contents));
     if (omitted.length) scope.append(el('p','','含めない下書き本文 ' + omitted.length + '件　' + names(omitted)));
     if (omittedPrevious) scope.append(hint('変更前の下書き本文は' + omittedPrevious + '件含めません。'));
-    scope.append(hint('選んだ記録は平文で残ります。決定・理由・前提・根拠・約束・宛先・状態・履歴などの基本欄に転記した文章も含みます。'));
+    scope.append(hint('ファイルは平文（暗号化なし。開けば誰でも読める文字）です。決定・理由・前提・根拠・約束・宛先・状態・履歴などの基本欄に転記した文章も含みます。'));
     refreshPreviews();
+  }
+  // A file without the drafts looks complete until it is opened again. Ask while they are still here.
+  async function saveJSON() {
+    const omitted = omittedDrafts();
+    if (omitted.length) {
+      const answer = await askWhich('連絡の文案・下書き' + omitted.length + '件が入っていません',
+        'このまま保存すると、次回開いたときに文案は「本文なし」になります。',
+        [['without','含めずに保存','outline'],['with','含めて保存','primary']],
+        el('ul','omitted-list',...omitted.map(({to,text})=>el('li','',el('strong','',short(to,40)),'　' + short(text,60)))));
+      if (!answer || !panel.isConnected) return;
+      if (answer === 'with') {
+        for (const item of omitted) item.control.checked = true;
+        refreshSelection();
+      }
+    }
+    save('json');
   }
   function save(extension) {
     try {
       const text = selectedJSON();
-      const savedScope = scope.firstChild.textContent;
+      const savedScope = contents;
       const omitted = omittedDrafts();
       const savedRows = rows;
       const filename = download(extension === 'json' ? text : markdown(text),extension,fileScope());
       // Body consent is for exactly one file, even if this dialog stays open.
       previewPanel.open = notesPanel.open = false;
       changeRecords();
-      if (!bodies.hidden) summaryLine.textContent = '次の保存　記録' + savedRows.length + '件の基本欄のみ（平文）';
+      // What the next file would hold must not read as what this one lacks.
+      const next = summary('次に保存する場合の内容を見る',...scope.childNodes);
+      scope.replaceChildren(next);
+      summaryLine.textContent = '保存を始めました　' + savedScope;
       const name = extension === 'json' ? 'JSON' : 'Markdown';
       const result = el('div','note',el('strong','',name + 'のダウンロードを開始しました'),
         hint('保存名の候補　' + filename),el('p','',savedScope),
-        omitted.length ? hint('含めなかった下書き本文 ' + omitted.length + '件　' + names(omitted)) : null,
+        omitted.length ? el('p','omitted','含めなかった下書き本文 ' + omitted.length + '件　' + names(omitted)) : null,
         bodies.hidden ? null : hint('次の書き出しに向けて本文のチェックを外しました。'));
       confirmation.append(result);
       if (extension !== 'json') {
@@ -189,28 +213,20 @@ function exportPanel(preselectedId) {
         result.scrollIntoView({block:'center'});
         return;
       }
+      const reminders = [];
+      for (const row of savedRows) {
+        const left = omitted.filter(item=>item.row === row);
+        const message = left.length ? names(left) + 'への下書き本文はこのタブのみ（' + left.length + '件）' : null;
+        ui.awaiting.set(row.id,message);
+        if (message) reminders.push(hint(message));
+      }
+      refresh();
       const confirm = button('JSONの保存を確認しました','outline compact',()=>{
-        const reminders = [];
-        const byRow = new Map();
-        for (const item of omitted) {
-          if (!byRow.has(item.row)) byRow.set(item.row,[]);
-          byRow.get(item.row).push(item);
-        }
-        for (const row of savedRows) {
-          ui.dirty.delete(row.id);
-          ui.tabOnly.delete(row.id);
-          const left = byRow.get(row);
-          if (left) {
-            const message = names(left) + 'への下書き本文はこのタブのみ（' + left.length + '件）';
-            ui.tabOnly.set(row.id,message);
-            reminders.push(hint(message));
-          }
-        }
-        refresh();
+        confirmSaved(savedRows.map(row=>row.id));
         result.replaceChildren(el('strong','','選んだ記録の保存を確認しました。'),...reminders);
-        if (ui.dirty.size) {
+        if (unsavedSummary()) {
           result.append(hint(unsavedSummary()),button('未保存の記録を選ぶ','outline compact',()=>{
-            for (const {control,row} of controls) control.checked = ui.dirty.has(row.id);
+            for (const {control,row} of controls) control.checked = ui.dirty.has(row.id) && !ui.awaiting.has(row.id);
             changeRecords();
             all.control.focus();
             list.scrollIntoView({block:'center'});
@@ -234,7 +250,7 @@ function exportPanel(preselectedId) {
   panel.append(el('div','row spread',all.label,count),list,
     hint('本文はファイルごとに選びます。記録を選び直すとチェックが外れます。'),
     bodies,scope,previewPanel,problem,confirmation,
-    el('div','row spread',notesPanel,md),hint('再開にはJSON、閲覧用の控えにはMarkdownを使います。'));
+    el('div','row spread',notesPanel,md),hint('JSON（ジェイソン）は、この画面で続きから再開するためのファイルです。Markdown（マークダウン）は、読むための控えです。再開には使えません。'));
   changeRecords();
   function setBusy(value) {
     panel.inert = value;
@@ -296,8 +312,10 @@ function openFiles(preselectedId) {
   const footer = el('div','modal-bottom row ' + (output ? 'spread' : 'end'),output?.summaryLine,
     el('div','row',output?.json,button('閉じる','outline compact',close)));
   const load = [el('h3','','前回の続きから始める'),field('KimeruのJSONを読み込む（8 MBまで）',picker),readStatus,
-    hint('この画面で書き出したJSONが対象です。CLIの業務記録は読み込みません。')];
-  if (!quick) inner.append(...load);
+    hint('この画面で保存したファイル（JSON）だけを読み込めます。コマンドで使うKimeruの記録は読み込めません。')];
+  // Someone with unsaved records came to save them.
+  const saveFirst = quick || ui.dirty.size > 0;
+  if (!saveFirst) inner.append(...load);
   picker.onchange = async ()=>{
     const file = picker.files[0];
     if (!file) return;
@@ -322,6 +340,7 @@ function openFiles(preselectedId) {
       for (const id of ids) {
         ui.dirty.delete(id);
         ui.tabOnly.delete(id);
+        ui.awaiting.delete(id);
       }
       resetComparison();
       refresh();
@@ -340,13 +359,15 @@ function openFiles(preselectedId) {
   inner.append(el('h3','','次回に残す記録を選ぶ'));
   if (!ui.rows.length) inner.append(hint('書き出せる記録はありません。「決定・約束を記録」から必要な内容を追加してください。'));
   else inner.append(output.panel);
-  if (quick) inner.append(...load);
+  if (saveFirst) inner.append(...load);
   inner.append(hint('ファイルはブラウザのダウンロード先に残ります。削除するには保存先とごみ箱を確認してください。'));
   const erase = button('このタブの入力・記録を全消去','link remove', async()=>{
     if (!await ask('このタブの内容を消去しますか？','入力中の文章とすべての記録が消えます。すでに書き出したファイルは残ります。','全消去する',true)) return;
     ui.rows = [];
     ui.dirty.clear();
     ui.tabOnly.clear();
+    ui.awaiting.clear();
+    ui.keptDates.clear();
     ui.sample = null;
     ui.filter = 0;
     past.value = news.value = source.value = draft.value = '';

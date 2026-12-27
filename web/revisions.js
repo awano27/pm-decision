@@ -33,6 +33,39 @@ const Revisions = (() => {
     return offset >= 0 && sentence.startsWith(part,offset) ? range.start + offset : -1;
   }
 
+  // The range a person would retype. A finding names the word that carries the
+  // state (「決定」); 「済み」 belongs to the same word and goes with it.
+  function span(body, finding, original) {
+    const start = evidence(body,finding,original);
+    if (start < 0) return null;
+    const part = original ? finding.source : finding.reply;
+    let end = start + part.length;
+    if (!/済み?$/u.test(part)) end += /^済み?/u.exec(body.slice(end))?.[0].length || 0;
+    return {start, end, text:body.slice(start,end)};
+  }
+
+  // Before and after of a suggested sentence, split around the words that differ.
+  function difference(before, after) {
+    const a = Array.from(before), b = Array.from(after);
+    const inWord = c => c !== undefined && !/[ぁ-ん\s、。,.!?！？・]/u.test(c);
+    let head = 0, tail = 0;
+    while (head < a.length && head < b.length && a[head] === b[head]) head++;
+    while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail) === b.at(-1 - tail)) tail++;
+    while (head && inWord(a[head - 1])) head--;
+    while (tail && inWord(a[a.length - tail])) tail--;
+    const parts = list => [list.slice(0,head), list.slice(head,list.length - tail), list.slice(list.length - tail)]
+      .map(x=>x.join(''));
+    return {before:parts(a), after:parts(b)};
+  }
+
+  // Several separate edits read better when matching sentences are compared one by one.
+  function comparison(before, after) {
+    const split = text => text.match(/[^。\n]*[。\n]|[^。\n]+$/gu) || [];
+    const a = split(before), b = split(after);
+    const pairs = a.length === b.length ? a.map((part,i)=>[part,b[i]]) : [[before,after]];
+    return pairs.map(([left,right])=>left === right ? {before:[left,'',''],after:[right,'','']} : difference(left,right));
+  }
+
   // Mail clients can wrap one sentence across lines. A fragment such as
   // 「木曜の承認後、」 must not be left behind or accepted as a separate task.
   function wrapped(left,right) {
@@ -113,5 +146,5 @@ const Revisions = (() => {
     }
     return rows;
   }
-  return {locate,evidence,editable,replacement,singleContact,singleWork,forDisplay};
+  return {locate,evidence,span,difference,comparison,editable,replacement,singleContact,singleWork,forDisplay};
 })();

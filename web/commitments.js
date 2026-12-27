@@ -1,9 +1,9 @@
 // Consent applies to one unambiguous sentence and the exact evidence, in this tab only.
 let accepted = [];
 
-function acceptPromise(sentence,action = '連絡') {
+function acceptPromise(sentence,action = '連絡',applied = false) {
   if (!accepted.some(item=>item.sentence === sentence)) {
-    accepted.unshift({source:source.value,sentence,action,recordId:null,task:null});
+    accepted.unshift({source:source.value,sentence,action,applied,recordId:null,task:null});
   }
   renderCommitment();
 }
@@ -26,7 +26,7 @@ function renderCommitment() {
     const task = row?.promises.find(p=>samePromise(p,contact.task));
     const state = !task ? (row ? '記録の内容が変わりました' : '約束は未記録') : task.done ? '記録済み・完了' :
       ui.dirty.has(row.id) ? 'このタブに記録済み・ファイル未保存' : '記録済み';
-    const item = el('div','line-item',el('strong','','返信案に反映済み・' + state),
+    const item = el('div','line-item',el('strong','',(contact.applied ? '返信案に反映済み・' : '引き受けると確認済み・') + state),
       el('p','preserve',contact.sentence + '。'));
     const actions = el('div','row');
     if (task) {
@@ -53,6 +53,7 @@ function quickPromise(contact) {
   const to = input('','未定なら空欄');
   const due = input('','例　4月8日 15時。未定なら空欄');
   const condition = input(sentence.match(/^(.+?確認後)[、,，]/u)?.[1] || '','任意');
+  const offers = fieldOffers(what,{due,to,condition},{body:draft.value});
   const problem = el('p','feedback');
   problem.setAttribute('role','alert');
   const matches = el('div','note');
@@ -108,7 +109,7 @@ function quickPromise(contact) {
   modal.replaceChildren(modalHeader('自分が返す約束','promise-title',cancel),
     el('div','modal-body',hint('この' + contact.action + 'だけを残します。相手や期限は後から記入できます。'),
       field('引き受ける内容（必須）',what),el('div','pair',field('相手',to),dueField('期限',due)),
-      field('条件',condition),matches,hint('記録しても相手に送信されません。次回に残すにはJSONで保存してください。')),
+      field('条件',condition),offers.node,matches,hint('記録しても相手に送信されません。次回に残すにはJSONで保存してください。')),
     el('div','modal-bottom',problem,el('div','row end',button('キャンセル','quiet',cancel),save)));
   modal.oninput = ()=>{ changed = true; problem.textContent = ''; duplicates(); };
   modal.oncancel = event=>{ event.preventDefault(); cancel(); };

@@ -124,6 +124,7 @@
         <label for="target">比較する決定</label>
         <select id="target"><option value="manual">過去の決定を貼り付ける</option></select>
       </div>
+      <div id="untracked" class="note" hidden></div>
       <div class="pair inputs">
         <div id="manual-field" class="field">
           <label for="past">過去の決定</label>
@@ -148,7 +149,8 @@
     <div id="comparison" hidden tabindex="-1"></div>
     <div class="under-editor">
       <details class="guide"><summary>照合の手がかり</summary>
-        <p>復旧や納品などの共通語と、日時や延期・変更の表現を照合します。同じ言葉で別の案件を拾うことがあります。案件を絞るか、新着に [PJ:案件名] を付けてください。</p>
+        <p>「デモ」「見積書の提出」など同じ名前の予定や作業について、日時の違いや延期・変更の表現を照合します。略称や言い換えは見つけられないことがあり、同じ言葉で別の案件を拾うことがあります。案件を絞るか、新着に [PJ:案件名] を付けてください。</p>
+        <p>「新着」は、決定の後に届いた新しい情報のことです。</p>
         <p>送信履歴を取得する機能はありません。宛先と送信状況は記録したものだけを使います。</p>
       </details>
       <button id="add-past" class="link"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>決定と連絡先を記録</button>
@@ -157,7 +159,7 @@
   <section id="records" class="page" aria-labelledby="records-heading" hidden>
     <div class="hero">
       <div><h1 id="records-heading">記録一覧</h1>
-        <p>このタブの記録です。次回に引き継ぐには、閉じる前にJSONを保存してください。</p></div>
+        <p>このタブの記録です。次回に引き継ぐには、閉じる前に再開用のファイル（JSON）を保存してください。</p></div>
       <button id="create-record" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-add"/></svg>記録を追加</button>
     </div>
     <div class="row filter" id="record-filter" aria-label="記録の絞り込み"></div>

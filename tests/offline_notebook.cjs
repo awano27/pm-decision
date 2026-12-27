@@ -228,5 +228,65 @@ const task = {who:'自分', to:'営業', what:'確認後に回答', due:'', cond
   assert.ok(safe[0].content.startsWith('<script>'));
   assert.ok(!book.markdown(safe).includes('<script>'));
   assert.ok(!book.markdown(safe).includes('![x]'));
+  assert.ok(book.read(trimmed)[0].contacts.filter(c=>!c.text).every(c=>c.omitted));
+  assert.ok(book.read(original)[0].contacts.every(c=>!c.omitted));
+  const whole = JSON.parse(original);
+  whole.records[0].contacts[0].omitted = true;
+  assert.equal(book.read(JSON.stringify(whole))[0].contacts[0].omitted,undefined,'a kept text was not left out');
+  whole.records[0].contacts[0].omitted = 'yes';
+  assert.throws(()=>book.read(JSON.stringify(whole)));
+
+  {
+    const blank = {to:'営業',state:'draft',text:'',done:false}, meeting = {content:'点検は3日の10時から'};
+    const move = {subject:'点検',before:'3日10時',after:'5日14時',state:'moved',main:true};
+    for (const told of [false,true]) {
+      const {text} = book.instructions(blank,'postponed',meeting,null,move,told);
+      for (const word of ['点検','3日10時','5日14時']) assert.ok(text.includes(word),text);
+      assert.ok(!text.includes('お待ち'),text);
+      assert.equal(text.includes('承知しました'),told);
+    }
+    assert.match(book.instructions(blank,'postponed',meeting,null,{...move,after:'',state:'undecided'}).text,/お待ち/);
+    assert.match(book.instructions(blank,'postponed',meeting).text,/（.*記入.*）/,'an unknown change is left for the person to fill in');
+  }
+  {
+    // What changed stays with the judgement when no reason was written and the news is left out.
+    const change = {subject:'点検',before:'3日10時',after:'5日14時',state:'moved',main:true,premise:'点検は3日の10時から',evidence:'点検は5日の14時に変わりました'};
+    const plain = book.create({...data,content:'点検は3日の10時から'}), sign = 'c'.repeat(64);
+    const judged = book.judge(plain,{key:sign,news:'点検は5日の14時に変わりました',action:'checking',reason:'',change,unchanged:['報告書']},today,new Map());
+    const event = options => JSON.parse(book.dump([judged],[judged.id],options)).records[0].history.at(-1);
+    assert.equal(event({news:true}).change.evidence,change.evidence);
+    const bare = event({});
+    assert.deepEqual([bare.news,bare.change.evidence,bare.change.subject,bare.change.before,bare.change.after],['','','点検','3日10時','5日14時']);
+    assert.deepEqual(bare.unchanged,['報告書']);
+    const reread = book.read(book.dump([judged],[judged.id],{}));
+    assert.ok(book.markdown(reread).includes('3日10時'));
+    // A later step without a comparison keeps it.
+    const later = book.judge(reread[0],{key:sign,news:'',action:'checking',reason:'返答待ち',progress:true},today,new Map());
+    assert.equal(later.history.at(-1).change.after,'5日14時');
+    // Files from before this field are read as they are, and a damaged one is refused.
+    const old = JSON.parse(book.dump([judged],[judged.id],{}));
+    delete old.records[0].history.at(-1).change;
+    delete old.records[0].history.at(-1).unchanged;
+    assert.equal(book.read(JSON.stringify(old))[0].history.at(-1).change,undefined);
+    for (const broken of [{...change,state:'maybe'},{...change,after:5},{...change,main:'yes'},{...change,subject:''},'moved']) {
+      old.records[0].history.at(-1).change = broken;
+      assert.throws(()=>book.read(JSON.stringify(old)),'change is validated');
+    }
+  }
+  {
+    // A reported change and the person's own promise are separate statements.
+    const blank = {to:'受付',state:'draft',text:'',done:false}, plain = {content:'点検は3日の10時から'};
+    const move = {subject:'点検',before:'3日10時',after:'5日14時',state:'moved',main:true};
+    const kept = own => book.instructions(blank,'kept',plain,null,move,false,own);
+    assert.equal(kept({promises:['鍵を返す']}).text,'点検が、3日10時から5日14時に変更になりました。次の約束は、今の予定を維持します。\n・鍵を返す');
+    assert.ok(!kept({promises:[]}).text.includes('点検の予定は維持'));
+    assert.deepEqual([kept({conflict:'理由'}).text,kept({conflict:'理由'}).hint],['','理由']);
+  }
+  assert.deepEqual(Array.from(book.parties('受付は警備班、清掃は業者、音響は技術でお願いします。')).sort(),['技術','業者','警備班'].sort());
+  assert.deepEqual(Array.from(book.parties('提出は紙でお願いします。')),[],'one pair alone names nobody');
+  assert.ok(book.sameParty('営業部','営業'));
+  assert.ok(!book.sameParty('営業部','経理部'));
+  assert.ok(book.informedBy('営業','営業部から連絡があった',''));
+  assert.ok(!book.informedBy('経理','営業部から連絡があった',''));
   console.log('Offline notebook checks passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

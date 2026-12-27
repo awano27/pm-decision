@@ -19,6 +19,10 @@ NOTE = "営業向けメモ　代替環境での実施可否を確認中です。
 EDITED = "営業向けメモ２　代替環境を確保し、要員を確認中です。"
 REASON = "別環境の回答待ち"
 PROGRESS = "代替環境は確保済み。テスト要員の返答待ち"
+DECISION = "説明会は4月16日に開催する"
+PROMISES = (("案内状は4月9日までに送ります", "佐藤さん", "4月9日"),
+            ("アンケートの集計は部長の承認後に営業へ共有します", "営業", ""))
+MOVED = "説明会は4月23日に変更になりました。"
 
 
 def click(scope, name):
@@ -119,6 +123,34 @@ def review_records_export(browser, out, folder):
     page.context.close()
 
 
+def promises_review(browser, out):
+    # The walkthrough of the README: two promises on record, then the date of the meeting moves.
+    page = open_page(browser, 1366, 900, day=12)
+    page.locator('[data-page="records"]').click()
+    click(page, "記録を追加")
+    modal = page.locator("#editor")
+    modal.get_by_label("決定したこと").fill(DECISION)
+    modal.get_by_label("この決定を見直しの対象にする").check()
+    for what, to, due in PROMISES:
+        click(modal, "約束を追加")
+        task = modal.locator(".subforms fieldset").last
+        task.get_by_label("何をするか").fill(what)
+        task.get_by_label("誰に").fill(to)
+        task.get_by_label("いつまでに").fill(due)
+    for _, to, _ in PROMISES:
+        click(modal, "連絡先を追加")
+        modal.get_by_label("相手（必須）").last.fill(to)
+    click(modal, "このタブに記録")
+    click(page, "決定の見直し")
+    page.fill("#news", MOVED)
+    click(page, "見直す決定を探す")
+    result = page.locator("#comparison")
+    result.locator(".choices button[value=postponed]").click()
+    result.get_by_role("group", name="約束の判断　" + PROMISES[0][0]).get_by_role("button", name="そのまま").click()
+    shot(page, result.locator(".review-result"), out / "offline-promises.png")
+    page.context.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=ROOT / "assets" / "readme")
@@ -128,6 +160,7 @@ def main():
         browser = p.chromium.launch()
         home_and_reply(browser, out)
         review_records_export(browser, out, Path(folder))
+        promises_review(browser, out)
         browser.close()
 
 

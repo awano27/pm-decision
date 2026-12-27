@@ -635,11 +635,14 @@ _RULES = {
     "nonOwners": ["未定", "不明", "担当", "予定", "確認中", "候補日", "候補", "日程", "予定日", "期限", "締切"],
     "wholeUnits": ["件", "名", "人", "台", "個", "回", "本", "枚", "冊", "社"],
     "generic": ["実施", "作業", "実行"],
+    # Getting ready for a piece of work, and the words that tie it to that work: 「解体するための手配」.
+    "groundwork": ["準備", "用意", "手配", "支度", "段取り"],
+    "groundworkLinks": ["する", "した", "するため", "するための", "したため", "したための"],
     "communication": ["連絡", "共有", "回答", "確認", "対応", "判断", "調査"],
     "directFields": ["interval", "quantity", "fileType", "contactMethod", "copyMode", "result", "posting",
                      "extent", "audience"],
     "labels": {
-        "target": ["対象が変わっています", "元の作業と、返信で引き受ける作業を照らし合わせてください。"],
+        "target": ["作業が変わっています", "元の作業と、返信で引き受ける作業を照らし合わせてください。"],
         "certainty": ["見込みが確約に変わっています", "予定を言い切れる根拠があるか確認してください。"],
         "availability": ["対応の可否が変わっています", "原文では対応できないとしています。いつから対応できるようになったか確認してください。"],
         "date": ["日時が追加・変更されています", "この作業の日時として、相手と合意できていますか。"],
@@ -775,7 +778,12 @@ def _first(key, text):
 
 @_remember
 def _topic(text):
-    hits = _RX["topic"].findall(text)
+    found = list(_RX["topic"].finditer(text))
+    # 「解体する手配」 prepares the dismantling: the work is the verb before the preparation.
+    while (len(found) > 1 and found[-1][0] in _RULES["groundwork"]
+           and text[found[-2].end():found[-1].start()] in _RULES["groundworkLinks"]):
+        found.pop()
+    hits = [m[0] for m in found]
     return next((h for h in reversed(hits) if h not in _RULES["generic"]), hits[-1] if hits else "")
 
 
@@ -2207,7 +2215,7 @@ def _action_idea(fact):
     if word and _first("deniedDeed", fact["text"][fact["text"].find(word) + len(word):]):
         return ""
     # 「展示する化石」 names the fossils, not something to do.
-    if word and re.search(re.escape(word) + "(?:する|した|される|された)(?!こと|もの|の|とのこと|予定|方針|方向|見込|場合|とき|時|後|前|流れ|形|件|そう)[一-龠々ァ-ヶー]", fact["text"]):
+    if word and re.search(re.escape(word) + "(?:する|した|される|された)(?!こと|もの|の|とのこと|予定|方針|方向|見込|段取り|準備|用意|手配|支度|手はず|計画|想定|つもり|見通し|場合|とき|時|後|前|流れ|形|件|そう)[一-龠々ァ-ヶー]", fact["text"]):
         return ""
     ideas = _ideas(word)
     if ideas:
@@ -2225,6 +2233,9 @@ def _doubtful(kind, a, b, old, new, extra, left, right):
     spot = at + (new["sentence"].find(b) if spot is None else _point(new["sentence"], spot)) if b else at + new.get("offset", 0)
     part, joint = _part(right, spot), new.get("shared")
     if kind == "target" and a and a == old.get("word") and b == new["word"]:
+        # 「解体する手配をします」 arranges the same work that was asked for.
+        if b in _RULES["groundwork"] and any(a + link + b in new["sentence"] for link in _RULES["groundworkLinks"]):
+            return True
         was, now = _action_idea(old), _action_idea(new)
         same = _closest(part, left)
         if same and a not in same["text"] and same["text"] not in old["text"] and not joint:

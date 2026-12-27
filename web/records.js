@@ -35,12 +35,19 @@ function knownChange(row) {
   if (!last) return null;
   const reasons = row.history.slice(0,last.index + 1).filter(e=>e.action === 'postponed' || e.action === 'replaced').map(e=>e.reason);
   const review = row.history.slice(0,last.index + 1).findLast(e=>e.action === 'postponed');
-  return {change:last.change?.subject ? last.change : null, reason:reasons.filter(Boolean).slice(-2).join('\n'), news:review?.news || ''};
+  const sender = row.history.findLast((e,i)=>i <= last.index && e.sender !== undefined &&
+    (i === last.index || sameChange(e.change,last.change,last.reported)))?.sender;
+  return {change:last.change?.subject ? last.change : null, reason:reasons.filter(Boolean).slice(-2).join('\n'), news:review?.news || '', sender};
+}
+// A sender the person chose counts while a contact still has that name. "Nobody" is a choice too.
+function chosenSender(row, name) {
+  return name !== undefined && (!name || row.contacts.some(c=>c.to === name)) ? name : undefined;
 }
 function changeNote(row, contact) {
   const known = knownChange(row);
   if (!known) return '';
-  const told = Notebook.informedBy(contact.to,known.reason,known.news);
+  const chosen = chosenSender(row,known.sender);
+  const told = chosen !== undefined ? chosen === contact.to : Notebook.informedBy(contact.to,known.reason,known.news);
   return Notebook.instructions({...contact,text:'',followup:undefined},'postponed',row,null,known.change,told).text;
 }
 const deadlineOf = task => task.due || PremiseCheck.stated(task.what).at(-1) || '';
@@ -60,7 +67,7 @@ function decisionChanges(row) {
     if (e.action === 'postponed') {
       const change = e.change || (e.news ? matchRecord(next,e.news).change : null) || only(next);
       const unchanged = e.unchanged || (e.news ? PremiseCheck.unchanged(e.news,change?.subject) : []);
-      found.push({index,at:e.at,change,unchanged});
+      found.push({index,at:e.at,change,unchanged,reported:true});
     } else if (e.action === 'replaced' && e.before.content && PremiseCheck.redated(versionText(e.before),versionText(next))) {
       const moved = [...PremiseCheck.shifts(e.before.content,next.content),...PremiseCheck.shifts(e.before.assumption,next.assumption,false)];
       for (const change of moved.length ? moved : [only(e.before)]) found.push({index,at:e.at,change});
@@ -78,7 +85,9 @@ function promiseEffect(task, changes, unchanged) {
     const same = before ? PremiseCheck.repeats(before,value) : [];
     if (!same.length) continue;
     for (const part of same) dates.add(part);
-    reasons.push('変わる前の日時（' + before + '）と一致しています');
+    // A replacement that made the reported change repeats its date.
+    const reason = '変わる前の日時（' + before + '）と一致しています';
+    if (!reasons.includes(reason)) reasons.push(reason);
   }
   const tied = reasons.length > 0;
   if (latest) {
@@ -99,27 +108,140 @@ const unknownReason = task => deadlineOf(task) ? '変わった日時との関係
 const staysReason = name => '新しい情報に「' + name + '」は変わらないと書かれています';
 const sameProject = row => ui.rows.filter(owner=>owner.id === row.id || (row.project && owner.project === row.project));
 
-// Every open promise that belongs to a changed decision, with the reason it is listed.
+// The person's open promises in this record, each with the verdict that verdictOf gives it.
+function ownTasks(row, change, unchanged, verdictOf) {
+  return row.promises.flatMap((task,index)=>{
+    if (!task.mine || task.done) return [];
+    const effect = change ? promiseEffect(task,[change],unchanged || []) : {reasons:[]};
+    return [{index,task,effect,verdict:verdictOf({index,effect})}];
+  });
+}
+// What one recipient is told about: promises made to them, and those made to nobody in particular.
+// A promise without a verdict is not mentioned, and keeps any sentence from covering all of them.
+function ownFor(tasks, to, change) {
+  // One promise is one line of a draft, also when it was written on several.
+  const nameOf = (task,verdict)=>promiseSentence(task,verdict === 'revised').replace(/。$/u,'').replace(/\s*[\r\n]+\s*/g,' ');
+  return {
+    tasks:tasks.filter(({task,verdict})=>verdict && (!task.to || Notebook.sameParty(task.to,to)))
+      .map(({task,verdict})=>({verdict,name:nameOf(task,verdict)})),
+    nameOf,
+    allKept:tasks.every(item=>item.verdict === 'kept'),
+    // With no promise to speak of, "unchanged" would be said about the changed decision itself.
+    conflict:!tasks.length && change?.main ? '変わったのは、この決定そのものの予定です。' +
+      '「そのまま」と書くと新しい情報と食い違うおそれがあるため、文案は出していません。変更を受け取ったことと、約束をどうするかを、ご自身で書いてください。' : ''
+  };
+}
+// Replacing the decision with the reported date is still the change that was judged. Without a new
+// date, as after a cancellation or a postponement, no later date is the same change. Two news tell of
+// the same change only when they name the same thing: something else can move between the same dates.
+// News may name the thing by its schedule: the comparison takes that for the thing, and so does this.
+// A replacement may word the thing differently or not at all, so there the dates decide.
+function sameChange(later, judged, reported = false) {
+  const same = (a,b)=>a === b || PremiseCheck.order(a,b) === 0;
+  return !!later?.after && !!judged?.after && same(later.before,judged.before) && same(later.after,judged.after) &&
+    (!reported || (!!later.subject && !!judged.subject && PremiseCheck.sameThing(later.subject,judged.subject)));
+}
+
+// For each news the latest judgement counts, over the whole history. Newest first.
+function judgements(row) {
+  const latest = new Map();
+  row.history.forEach((e,position)=>{
+    if (!e.key) return;
+    latest.delete(e.key);
+    latest.set(e.key,{position,change:e.change,verdicts:e.tasks ? Notebook.verdictsFor(row.promises,e.tasks) : new Map()});
+  });
+  return [...latest.values()].reverse();
+}
+// The verdict in force for each promise: that of the most recent judgement that has one for it.
+function verdictsInForce(row) {
+  const found = new Map();
+  for (const {verdicts} of judgements(row)) for (const [index,t] of verdicts) if (!found.has(index)) found.set(index,t);
+  return found;
+}
+// What was last said about each promise for one change, whichever news reported it.
+function verdictsAbout(row, change) {
+  const found = new Map();
+  for (const r of judgements(row)) {
+    if (sameChange(r.change,change,true)) for (const [index,t] of r.verdicts) if (!found.has(index)) found.set(index,t);
+  }
+  return found;
+}
+// The same time written another way is the same time.
+const sameTime = (a,b)=>a === b || PremiseCheck.order(a,b) === 0;
+// Whether the date of a promise was corrected after this news, or the change it reports, was first
+// judged, and what the date was. The verdict this gives goes into the texts: it also needs the
+// number of promises to have stayed the same.
+function correctedSince(row, key, index, change) {
+  const first = row.history.findIndex(e=>e.key && (e.key === key || (e.action !== 'unrelated' && sameChange(e.change,change,true))));
+  const later = first < 0 ? [] : row.history.slice(first + 1).filter(e=>e.before);
+  const steady = later.length && later.every(e=>e.before.promises.length === row.promises.length);
+  const lists = [...later.map(e=>e.before.promises),row.promises];
+  // The promise that stands at this place now, wherever it stood when the change was first judged.
+  const found = steady ? lists[0].map((p,i)=>Notebook.follow(lists,i)).find(f=>f && f.at === index) : null;
+  const due = found && deadlineOf(found.now);
+  return due && !sameTime(deadlineOf(found.then),due) ? {was:deadlineOf(found.then)} : null;
+}
+// What the record says about its promises for one news, with nothing assumed: used where no one is judging.
+function statedTasks(row, key, change, unchanged) {
+  const inForce = verdictsInForce(row);
+  return ownTasks(row,change,unchanged,({index,effect})=>inForce.get(index)?.verdict ||
+    (correctedSince(row,key,index,change) ? 'revised' : effect.stays ? 'kept' : undefined));
+}
+// An unsent draft that names a promise, or says about it, what the record no longer holds.
+function outdatedDraft(row, c) {
+  if (c.state !== 'draft' || !c.text || !c.followup) return false;
+  const judged = row.history.flatMap(e=>e.tasks && (!c.reviewKey || e.key === c.reviewKey) ? e.tasks : []);
+  if (!judged.length) return false;
+  const event = c.reviewKey ? row.history.findLast(e=>e.key === c.reviewKey) : null;
+  const tasks = statedTasks(row,c.reviewKey,event?.change,event?.unchanged);
+  return Notebook.outdated(c.text,ownFor(tasks,c.to,event?.change),judged);
+}
+
+// Every open promise that belongs to a changed decision or has a verdict, with the reason it is listed.
 function affectedTasks(row) {
   const known = decisionChanges(row), last = known.at(-1);
-  if (!last) return [];
+  const reviews = judgements(row).filter(r=>r.verdicts.size);
+  if (!last && !reviews.length) return [];
   const changes = known.map(item=>item.change).filter(Boolean);
   const unchanged = known.findLast(item=>item.unchanged)?.unchanged || [];
   // Someone who revised a promise after the change, or made it later, has already considered the new date.
+  // For the person's own promises the change is as old as its first record, also in a judgement
+  // that came before the decision was replaced to match it.
+  const first = last ? Math.min(last.index,...row.history.flatMap((e,i)=>e.action !== 'unrelated' && sameChange(e.change,last.change,last.reported) ? [i] : []),
+    ...known.filter(item=>sameChange(item.change,last.change,item.reported && last.reported)).map(item=>item.index)) : 0;
   function unrevised(owner,task,index) {
-    if (owner !== row && owner.created > last.at) return false;
-    const later = owner === row ? row.history.slice(last.index) : owner.history.filter(e=>e.at >= last.at);
+    const from = owner === row && task.mine ? {index:first,at:row.history[first].at} : last;
+    if (owner !== row && owner.created > from.at) return false;
+    const later = owner === row ? row.history.slice(from.index) : owner.history.filter(e=>e.at >= from.at);
     const was = (later.find(e=>e.before)?.before || owner).promises[index];
     return !!was && ['what','due','condition'].every(k=>was[k] === task[k]);
   }
   const items = [];
   for (const owner of sameProject(row)) {
     for (const [index,task] of owner.promises.entries()) {
-      const key = JSON.stringify([owner.id,index,task.what,task.due]);
-      if (task.done || ui.keptDates.has(key)) continue;
-      const open = unrevised(owner,task,index);
-      const effect = promiseEffect(task,changes,unchanged);
+      const key = JSON.stringify([owner.id,index,task.what,task.to,task.due]);
+      if (task.done) continue;
+      // Promises of other records have no verdict here.
+      const mine = owner === row ? reviews.flatMap(r=>r.verdicts.has(index) ? [{...r,entry:r.verdicts.get(index)}] : []) : [];
+      const pending = ['moved','checking'].includes(mine[0]?.entry.verdict) ? {...mine[0],verdict:mine[0].entry.verdict} : null;
+      if (pending) {
+        const about = changes.length ? changes : [pending.change].filter(Boolean);
+        const effect = about.length ? promiseEffect(task,about,unchanged) : {dates:[],reasons:[]};
+        items.push({row:owner,task,index,key,dates:effect.dates,position:pending.position,kind:pending.verdict === 'moved' ? 'likely' : 'checking',
+          reasons:['見直しで「' + Notebook.verdicts[pending.verdict] + '」にした約束です',
+            ...(effect.reasons.length ? effect.reasons : [unknownReason(task)])]});
+        continue;
+      }
+      if (ui.keptDates.has(key)) continue;
+      // "Stands" and "changed already" answer the change they were given for. A different change asks
+      // again. A conclusion reached later by hand was reached knowing what had been recorded by then.
+      const closed = mine.filter(t=>t.entry.verdict === 'kept' || t.entry.verdict === 'revised');
+      const left = known.filter(item=>!closed.some(t=>t.position === item.index || sameChange(item.change,t.change,item.reported) ||
+        (t.entry.settled && item.at <= t.entry.settled)));
+      if (!left.length) continue;
+      const effect = promiseEffect(task,left.map(item=>item.change).filter(Boolean),unchanged);
       const base = {row:owner,task,index,key,dates:effect.dates};
+      const open = unrevised(owner,task,index);
       if (open && effect.stays) items.push({...base,kind:'unchanged',reasons:[staysReason(effect.stays),...effect.reasons]});
       else if (effect.tied || (open && effect.reasons.length)) items.push({...base,kind:'likely',reasons:effect.reasons});
       else if (open && !effect.updated) items.push({...base,kind:'unknown',reasons:[unknownReason(task)]});
@@ -130,19 +252,55 @@ function affectedTasks(row) {
 function hasStaleDate(row,index) {
   return ui.rows.some(r=>affectedTasks(r).some(item=>item.kind === 'likely' && item.row.id === row.id && (index === undefined || item.index === index)));
 }
-function staleNotice(row) {
+// Closes an open item for good, and says so with a way back while nothing else has changed.
+function settleItem(row, item, show) {
+  try {
+    if (getRow(row.id) !== row) throw new Error('記録が更新されました。もう一度確認してください。');
+    const next = Notebook.settle(row,item.position,item.index);
+    ui.undo = {row:next,before:row,text:'「' + short(item.task.what,40) + '」を「' + Notebook.verdicts.kept + '」にして記録しました。'};
+    put(next);
+    show(next);
+  } catch (error) { notice(error.message); }
+}
+function staleNotice(row, changed = null) {
   const items = affectedTasks(row);
-  if (!items.length) return null;
-  const [likely,unchanged,others] = ['likely','unchanged','unknown'].map(kind=>items.filter(item=>item.kind === kind));
-  const known = knownChange(row)?.change;
+  const undo = ui.undo?.row === row ? ui.undo : null;
+  if (!items.length && !undo) return null;
+  const [likely,unchanged,others,open] = ['likely','unchanged','unknown','checking'].map(kind=>items.filter(item=>item.kind === kind));
+  const known = knownChange(row)?.change || currentChange(row);
   const wrap = el('div','actions');
+  // Outside the record, whatever else shows the judgement is told that it changed.
+  const show = next => {
+    if (ui.page === 'records') return openRecord(next.id);
+    const fresh = staleNotice(next,changed);
+    wrap.replaceWith(fresh || '');
+    changed?.(next);
+    // The button that was pressed went with the old notice. Go on from the way back, or from the list.
+    (fresh?.querySelector('.settled .link') || fresh?.querySelector('button'))?.focus();
+  };
+  if (undo) {
+    const said = hint(undo.text);
+    said.setAttribute('role','status');
+    wrap.append(el('div','note settled',said,button('元に戻す','link',()=>{
+      if (getRow(row.id) !== row) { notice('記録が更新されたため、元に戻せません。'); return; }
+      ui.undo = null;
+      put(undo.before);
+      show(undo.before);
+    })));
+  }
   function list(box,members,keep) {
-    for (const {row:owner,task,index,key,dates,reasons} of members) {
+    for (const item of members) {
+      const {row:owner,task,index,key,dates,reasons,position} = item;
       box.append(el('div','line-item',el('strong','preserve',short(task.what,80)),
         hint([task.to && task.to + 'へ',task.due ? '期限　' + task.due : '期限未記入',dates.length ? '前の日時　' + dates.join('・') : ''].filter(Boolean).join(' ・ ')),
         ...reasons.map(reason=>el('p','reason',reason)),
         el('div','row',button('この約束を開いて直す','outline compact',()=>openEditor({row:owner,openPromise:index}),'pencil'),
-          button(keep,'link',()=>{ ui.keptDates.add(key); refresh(); if (ui.page === 'records') openRecord(row.id); else wrap.replaceWith(staleNotice(row) || ''); }))));
+          button(keep,'link',()=>{
+            if (position !== undefined) return settleItem(row,item,show);
+            ui.keptDates.add(key);
+            refresh();
+            show(row);
+          }))));
     }
     wrap.append(box);
   }
@@ -150,20 +308,27 @@ function staleNotice(row) {
     el('p','',(known ? '変わったこと　' + Notebook.changeText(known) + '。' : '決定の日時が変わりました。') + 'これに関わる約束を、理由と一緒に挙げています。期限や担当は自動では変えません。')),likely,'この日時のままでよい');
   if (unchanged.length) list(el('div','note steady',el('strong','','変わらないと書かれている約束（' + unchanged.length + '件）'),
     el('p','','新しい情報に書かれていることをそのまま示しています。')),unchanged,'確認しました');
+  if (open.length) list(el('div','note related open',el('strong','','確認中の約束（' + open.length + '件）'),
+    el('p','','見直しで「確認中」にした約束です。結論が出たら期限や担当を直してください。')),open,'影響なし');
   if (others.length) list(el('div','note related',el('strong','',(items.length > others.length ? 'ほかに' : '同じ案件に') + others.length + '件の約束があります。影響がないか確認してください'),
     el('p','','変わった日時との関係は、この画面では判断できません。')),others,'影響なし');
   return wrap;
 }
 // A decision can be compared with news. Copy the promises as they stand; the person can edit the result.
 function asDecision(promises) {
-  return promises.filter(p=>!p.done && p.what.trim()).map(p=>{
-    const what = p.what.trim().replace(/[。.]$/u,'');
-    const due = PremiseCheck.covers(what,p.due) ? '' : p.due.trim(), condition = what.includes(p.condition.trim()) ? '' : p.condition.trim();
-    // A name alone is not a sentence that news can be compared with. Say what is due and on what condition.
-    if (/[一-龠々ァ-ヶーA-Za-z0-9]$/u.test(what) && (due || condition))
-      return [due && what + 'の期限は' + due,condition && what + 'は、' + condition].filter(Boolean).join('。') + '。';
-    return what + (due ? '（期限　' + due + '）' : '') + (condition ? '（条件　' + condition + '）' : '') + '。';
-  }).join('\n');
+  return promises.filter(p=>!p.done && p.what.trim()).map(p=>promiseSentence(p)).join('\n');
+}
+// One promise as a sentence. The words of a promise are the person's own and may still give the date
+// it had, so where its date was corrected, the due date is written as the new one and never as a
+// second date beside the first.
+function promiseSentence(p, revised = false) {
+  const what = p.what.trim().replace(/[。.]$/u,'');
+  const due = PremiseCheck.covers(what,p.due) ? '' : p.due.trim(), condition = what.includes(p.condition.trim()) ? '' : p.condition.trim();
+  const limit = revised ? '新しい期限' : '期限';
+  // A name alone is not a sentence that news can be compared with. Say what is due and on what condition.
+  if (/[一-龠々ァ-ヶーA-Za-z0-9]$/u.test(what) && (due || condition))
+    return [due && what + 'の' + limit + 'は' + due,condition && what + 'は、' + condition].filter(Boolean).join('。') + '。';
+  return what + (due ? '（' + limit + '　' + due + '）' : '') + (condition ? '（条件　' + condition + '）' : '') + '。';
 }
 function renderQueues() {
   const queues = Notebook.queues(ui.rows);
@@ -220,8 +385,9 @@ function describe(row) {
   return info;
 }
 
-function contactInfo(c) {
-  return el('div','line-item',el('div','row',el('strong','',c.to),c.followup ? tag('「' + Notebook.choices[c.followup] + '」を選んだときの連絡','neutral') : null,
+function contactInfo(c, row) {
+  const judged = Notebook.judgedApart(row,c);
+  return el('div','line-item',el('div','row',el('strong','',c.to),c.followup ? tag('「' + Notebook.choiceName(c.followup,judged) + '」を選んだときの連絡','neutral') : null,
     tag(Notebook.states[c.state], c.state === 'unknown' ? 'warn' : ''),
     tag(c.done ? '作業完了' : '作業未完了','neutral'), c.answer === 'none' ? null : tag(Notebook.answers[c.answer],'neutral')),
     c.text ? el('p','preserve',c.text) : hint(c.omitted ? '本文なし（文案は保存時に含めませんでした）' : '本文なし'));
@@ -234,11 +400,49 @@ function promiseInfo(p) {
 }
 
 // What a review found, kept with the judgement whether or not a reason was written.
-function changeRecord(e) {
-  if (!e.change) return [];
+function verdictList(tasks, since = ()=>'') {
+  if (!tasks?.length) return null;
+  // Promises with the same words are told apart by recipient and due date.
+  const apart = t=>{
+    const detail = tasks.some(other=>other !== t && other.what === t.what) ? [t.to && t.to + 'へ',t.due].filter(Boolean).join(' ・ ') : '';
+    return detail ? '（' + short(detail,60) + '）' : '';
+  };
+  return el('div','recorded-verdicts',el('p','muted','約束の判断'),el('ul','',...tasks.map(t=>
+    el('li','preserve',Notebook.verdicts[t.verdict] + '　' + short(t.what,80) + apart(t) +
+      (t.was ? '（「' + Notebook.verdicts[t.was] + '」から変更　' + timeOf(t.settled) + '）' : '') + since(t)))));
+}
+// What became of a recorded verdict whose promise was edited, completed or removed since. Without
+// it, a list of what was judged reads as how things stand. The promise is held against what it was
+// when this judgement was recorded: a date corrected before it did not change after it. Where the
+// lists since do not say which promise is the judged one, only an edit is said.
+function sinceThen(row, e) {
+  const held = new Set(Notebook.verdictsFor(row.promises,e?.tasks || []).values());
+  // The list before each later edit, and the list now.
+  const lists = [...row.history.slice(row.history.indexOf(e) + 1).flatMap(x=>x.before ? [x.before.promises] : []),row.promises];
+  return t=>{
+    if (held.has(t)) return '';
+    const found = Notebook.follow(lists,t.index);
+    // The first list holds the promise as it was judged.
+    const now = found && ['what','to','due','condition'].every(k=>found.then[k] === t[k]) ? found.now : null;
+    if (!now) return '（その後、約束を編集）';
+    const due = deadlineOf(now), moved = !!due && !sameTime(deadlineOf(t),due);
+    const said = [moved ? '期限を' + short(due,40) + 'に変更' : now.due !== t.due || now.condition !== t.condition ? '約束を編集' : '',
+      now.done ? '完了' : ''].filter(Boolean);
+    return '（その後、' + (said.join('・') || '約束を編集') + '）';
+  };
+}
+// The judgement whose change a replacement made, where promises were judged with it.
+function carriedOut(row, replaced) {
+  const at = row.history.indexOf(replaced);
+  const judged = row.history.slice(0,at).findLast(e=>e.key || e.action === 'replaced');
+  if (!judged?.key || judged.action === 'unrelated' || !judged.tasks?.length) return null;
+  return decisionChanges(row).some(item=>item.index === at && sameChange(item.change,judged.change)) ? judged : null;
+}
+function changeRecord(e, since) {
+  if (!e.change) return [verdictList(e.tasks,since)].filter(Boolean);
   const quotes = [e.change.premise && '決定「' + short(e.change.premise,90) + '」',e.change.evidence && '新着「' + short(e.change.evidence,90) + '」'].filter(Boolean);
   return [el('p','changed-fact',el('strong','','変わったこと　' + Notebook.changeText(e.change))),quotes.length ? hint('根拠　' + quotes.join('　')) : null,
-    e.unchanged?.length ? hint('変わらないと書かれていること　' + e.unchanged.join('、')) : null].filter(Boolean);
+    e.unchanged?.length ? hint('変わらないと書かれていること　' + e.unchanged.join('、')) : null,verdictList(e.tasks,since)].filter(Boolean);
 }
 // The last change that still belongs to this version of the decision.
 function currentChange(row) {
@@ -249,14 +453,15 @@ function currentChange(row) {
 function historyView(row) {
   const section = summary('変更前の内容と判断履歴（' + row.history.length + '件）');
   for (const e of row.history.slice().reverse()) {
-    const entry = el('div','event',el('div','row',el('strong','',e.progress ? '確認中の経過' : Notebook.labels[e.action]),hint(timeOf(e.at))));
+    const entry = el('div','event',el('div','row',el('strong','',e.progress ? '確認中の経過' : Notebook.choiceName(e.action,e.tasks)),hint(timeOf(e.at))));
     entry.append(...changeRecord(e));
+    if (e.sender) entry.append(hint('知らせてきた相手　' + e.sender));
     if (e.reason) entry.append(el('p','preserve','理由　' + e.reason));
     else if (e.key) entry.append(hint('理由は未記入です。'));
     if (e.news) entry.append(el('p','preserve','新着　' + e.news));
     else if (e.key) entry.append(hint('新着の原文は保存されていません。'));
     if (e.before) entry.append(summary('変更前を読む',describe(e.before),
-      ...e.before.contacts.map(contactInfo),...e.before.promises.map(promiseInfo)));
+      ...e.before.contacts.map(c=>contactInfo(c,row)),...e.before.promises.map(promiseInfo)));
     section.append(entry);
   }
   return section;
@@ -268,7 +473,8 @@ function renderCard(row) {
   const head = el('summary','',el('span','card-title',
     el('span','row',pending.length ? tag('確認中','warn') : tag(Notebook.status(row)),row.project ? el('strong','',short(row.project,50)) : null,
       el('span','muted',(row.promises.length ? '記録作成　' : '') + timeOf(row.created)), ui.awaiting.has(row.id) ? tag('保存の確認待ち','warn') : ui.dirty.has(row.id) ? tag('未保存','warn') : null,
-      hasStaleDate(row) ? tag('期限の見直しあり','warn') : null),
+      hasStaleDate(row) ? tag('期限の見直しあり','warn') : null,
+      affectedTasks(row).some(item=>item.kind === 'checking') ? tag('確認中の約束あり','warn') : null),
     el('strong','',short(Notebook.title(row),115)),
     currentChange(row) ? el('span','changed-fact','変わったこと　' + short(Notebook.changeText(currentChange(row)),90)) : null,
     ...promiseOverview(row),
@@ -282,16 +488,32 @@ function renderCard(row) {
   block.append(actionRow);
   for (const e of pending) {
     block.append(el('div','note',el('strong','','確認中　' + timeOf(e.at)),
-      ...changeRecord(e),e.news || !e.change ? el('p','preserve',e.news || '新着の原文は保存されていません。') : null,e.reason ? hint(e.reason) : null,
+      ...changeRecord(e,sinceThen(row,e)),e.news || !e.change ? el('p','preserve',e.news || '新着の原文は保存されていません。') : null,e.reason ? hint(e.reason) : null,
       button('判断を続ける','outline compact',()=>resumeReview(row,e))));
   }
-  const recent = row.history.slice().reverse().find(e => e.key || e.action === 'replaced');
+  let advised = false;
+  const latestEvent = row.history.findLast(e => e.key || e.action === 'replaced');
+  // A replacement that made the judged change ends the review of the decision. The promises judged
+  // with it may still have to be dealt with and told, so what the record says of them stays in reach.
+  const carried = latestEvent?.action === 'replaced' ? carriedOut(row,latestEvent) : null;
+  const recent = carried || latestEvent;
   if (recent?.key && recent.action !== 'unrelated' && (active || row.status === 'postponed')) {
-    if (recent.action !== 'checking') block.append(el('div','row',tag(Notebook.choices[recent.action]), recent.reason ? hint(recent.reason) : null));
+    if (recent.action !== 'checking' || carried) {
+      if (!carried) block.append(el('div','row',tag(Notebook.choiceName(recent.action,recent.tasks)), recent.reason ? hint(recent.reason) : null));
+      const decided = verdictList(recent.tasks,sinceThen(row,recent));
+      if (decided) block.append(decided);
+    }
     if (row.contacts.length) {
-      const advice = contactAdvice(row,recent.action,null,recent.key,null,
-        {change:recent.change || (recent.news ? matchRecord(row,recent.news).change : null),unchanged:recent.unchanged,reason:recent.reason,news:recent.news});
-      const checking = recent.action === 'checking';
+      const change = recent.change || (recent.news ? matchRecord(row,recent.news).change : null);
+      // Only what was decided, what was corrected since, or what the news says stays, is said here.
+      const sender = chosenSender(row,recent.sender);
+      // The replacement moved the decision: whatever was chosen before it, that is what is told now.
+      const advice = contactAdvice(row,carried ? 'postponed' : recent.action,null,recent.key,null,
+        {change,unchanged:recent.unchanged,reason:recent.reason,news:recent.news,
+          sender:sender === undefined ? undefined : ()=>sender,apart:!carried,
+          tasks:()=>statedTasks(row,recent.key,change,recent.unchanged)});
+      advised = true;
+      const checking = recent.action === 'checking' && !carried;
       // Keep one editable version of an open review. A second, copy-only editor
       // would lose a user's changes when they choose to resume the judgement.
       if (checking) for (const area of advice.querySelectorAll('textarea')) area.readOnly = true;
@@ -302,7 +524,9 @@ function renderCard(row) {
   }
   if (row.contacts.length) block.append(el('h3','','連絡と回答'));
   row.contacts.forEach((c,i)=>{
-    const area = contactInfo(c);
+    const area = contactInfo(c,row);
+    if (outdatedDraft(row,c)) area.append(el('p','reason','この下書きのあとに、約束や判断が変わりました。' +
+      (advised ? '「相手ごとの対応案を見る」で今の文案を確認してください。' : '送る前に内容を確認してください。')));
     const actions = el('div','row');
     function change(patch) {
       const contacts = row.contacts.map((contact,n)=>i===n ? {...c,...patch} : contact);
@@ -320,6 +544,8 @@ function renderCard(row) {
     if (note) actions.append(button('変更の連絡文を作る','outline compact',()=>openEditor(unwritten
       ? {row,compose:{index:i,text:note}} : {row,contact:{to:c.to,text:note}}),'pencil'));
     area.append(actions);
+    // That text says what changed. What becomes of the promises is in the texts made from the judgement.
+    if (note && advised && recent.tasks?.length) area.append(hint('約束の扱いを書いた文案は、上の「相手ごとの対応案を見る」にあります。'));
     block.append(area);
   });
   if (row.promises.length) block.append(el('h3','','約束'));

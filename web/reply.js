@@ -43,7 +43,11 @@ const ReplyCheck = (() => {
   const blank = (key, text, space) => sub(key, text, m => space.repeat(m.length));
   const known = word => Object.hasOwn(rules.topics, word);
   const topic = remember(text => {
-    const hits = Array.from(all("topic", text), m => m[0]).reverse();
+    const found = Array.from(all("topic", text));
+    // 「解体する手配」 prepares the dismantling: the work is the verb before the preparation.
+    while (found.length > 1 && rules.groundwork.includes(found.at(-1)[0]) &&
+      rules.groundworkLinks.includes(text.slice(found.at(-2).index + found.at(-2)[0].length, found.at(-1).index))) found.pop();
+    const hits = found.map(m => m[0]).reverse();
     return hits.find(h => !rules.generic.includes(h)) || hits[0] || "";
   });
   // Spell a name one way before comparing it.
@@ -1317,7 +1321,7 @@ const ReplyCheck = (() => {
     const at = text.indexOf(word);
     if (has("deniedDeed", text.slice(at < 0 ? word.length - 1 : at + word.length))) return "";
     // 「展示する化石」 names the fossils, not something to do.
-    if (test(name + "(?:する|した|される|された)(?!こと|もの|の|とのこと|予定|方針|方向|見込|場合|とき|時|後|前|流れ|形|件|そう)[一-龠々ァ-ヶー]")) return "";
+    if (test(name + "(?:する|した|される|された)(?!こと|もの|の|とのこと|予定|方針|方向|見込|段取り|準備|用意|手配|支度|手はず|計画|想定|つもり|見通し|場合|とき|時|後|前|流れ|形|件|そう)[一-龠々ァ-ヶー]")) return "";
     const ideas = [...ideasOf(word)].sort();
     if (ideas.length) return ideas[0];
     return test(name + "(?:を?(?:する|し|され|お願|行|頼)|$|です|で[、,])") && rx.deedNoun.test(word) &&
@@ -1368,6 +1372,8 @@ const ReplyCheck = (() => {
     const spot = b ? at + (extra.at ?? next.sentence.indexOf(b)) : at + (next.offset || 0);
     const part = partAt(right, spot), joint = next.shared, oldText = old.text || "";
     if (kind === "target" && a && a === old.word && b === next.word) {
+      // 「解体する手配をします」 arranges the same work that was asked for.
+      if (rules.groundwork.includes(b) && rules.groundworkLinks.some(link => next.sentence.includes(a + link + b))) return true;
       const was = actionIdea(old), now = actionIdea(next), same = closest(part, left);
       if (same && !same.text.includes(a) && !oldText.includes(same.text) && !joint) return true;
       if ((has("weakVerb", a) && has("weakVerb", b)) || has("going", b) || (has("announce", oldText) && !old.request)) return true;

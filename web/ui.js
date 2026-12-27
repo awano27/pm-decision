@@ -1,6 +1,6 @@
 // Native controls, text nodes only. All data stays in this document until a user exports it.
 const $ = id => document.getElementById(id);
-const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), tabOnly:new Map(), awaiting:new Map(), sample:null, keptDates:new Set()};
+const ui = {rows:[], page:'reply', filter:0, dirty:new Set(), tabOnly:new Map(), awaiting:new Map(), sample:null, keptDates:new Set(), undo:null};
 const MAX = 20000;
 
 function el(tag, className, ...children) {

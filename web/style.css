@@ -158,6 +158,10 @@ mark { color: inherit; background: #bce9d8; padding: 1px 0; font-weight: 650; }
 .changed-fact { font-size: .93rem; }
 .effects ul { margin: 2px 0 0; padding-left: 1.3em; }
 .effects .reason { display: block; }
+.effects .verdict { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.effects .verdict[hidden] { display: none; }
+.effects .verdict [aria-pressed=true]::before { content: "✓"; }
+.recorded-verdicts ul { margin: 0; padding-left: 1.3em; }
 .effect-kind { font-weight: 650; }
 .effect-kind.likely { color: var(--warn); }
 .clear > h2 { font-size: 1.05rem; }

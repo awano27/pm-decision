@@ -12947,5 +12947,161 @@
       "owner"
     ],
     "unknown": false
+  },
+  {
+    "id": "groundwork-after-verb-changed",
+    "group": "groundwork",
+    "source": "申請書は金曜までに修正してください。",
+    "reply": "申請書は金曜までに再作成する準備を進めます。",
+    "expect": [
+      "target"
+    ],
+    "forbid": [
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false,
+    "changes": [
+      {
+        "kind": "target",
+        "source": "修正",
+        "reply": "作成",
+        "job": "申請書の修正",
+        "aspect": "作業"
+      }
+    ]
+  },
+  {
+    "id": "groundwork-after-verb-kept",
+    "group": "groundwork",
+    "source": "申請書は金曜までに修正してください。",
+    "reply": "申請書は金曜までに修正する準備を進めます。",
+    "expect": [],
+    "forbid": [
+      "target",
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false
+  },
+  {
+    "id": "plan-after-verb-changed",
+    "group": "groundwork",
+    "source": "共有フォルダの旧版は、月末に退避してください。",
+    "reply": "共有フォルダの旧版は、月末に削除する段取りにします。",
+    "expect": [
+      "target"
+    ],
+    "forbid": [
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false,
+    "changes": [
+      {
+        "kind": "target",
+        "source": "退避",
+        "reply": "削除",
+        "job": "共有フォルダの旧版の退避",
+        "aspect": "作業"
+      }
+    ]
+  },
+  {
+    "id": "plan-after-verb-kept",
+    "group": "groundwork",
+    "source": "共有フォルダの旧版は、月末に退避してください。",
+    "reply": "共有フォルダの旧版は、月末に退避する段取りにします。",
+    "expect": [],
+    "forbid": [
+      "target",
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false
+  },
+  {
+    "id": "arrangement-for-verb-changed",
+    "group": "groundwork",
+    "source": "受付の端末は、来週の火曜に交換してください。",
+    "reply": "受付の端末は、来週の火曜に点検するための手配をします。",
+    "expect": [
+      "target"
+    ],
+    "forbid": [
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false,
+    "changes": [
+      {
+        "kind": "target",
+        "source": "交換",
+        "reply": "点検",
+        "job": "受付の端末の交換",
+        "aspect": "作業"
+      }
+    ]
+  },
+  {
+    "id": "arrangement-for-verb-kept",
+    "group": "groundwork",
+    "source": "受付の端末は、来週の火曜に交換してください。",
+    "reply": "受付の端末は、来週の火曜に交換するための手配をします。",
+    "expect": [],
+    "forbid": [
+      "target",
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false
+  },
+  {
+    "id": "arrangement-after-unlisted-verb-kept",
+    "group": "groundwork",
+    "source": "旧倉庫の棚は、来週中に解体してください。",
+    "reply": "旧倉庫の棚は、来週中に解体する手配をします。",
+    "expect": [],
+    "forbid": [
+      "target",
+      "date",
+      "condition",
+      "certainty",
+      "completion",
+      "availability",
+      "ambiguous",
+      "owner"
+    ],
+    "unknown": false
   }
 ]

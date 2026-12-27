@@ -695,5 +695,68 @@
     "news": "新サイトの公開は4月10日の13時に延期します。社内説明会は4月9日の10時に変更です。",
     "matched": true,
     "change": {"subject": "社内説明会", "before": "4月8日15時", "after": "4月9日10時", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-before-the-change-verb",
+    "content": "棚卸しは6月3日の9時から行う",
+    "news": "総務です。棚卸しが、6月3日の9時から6月5日の14時に再度変更になりました。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "6月3日9時", "after": "6月5日14時", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-sudden",
+    "content": "棚卸しは6月3日の9時から行う",
+    "news": "棚卸しは6月5日の14時に急遽変更となりました。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "6月3日9時", "after": "6月5日14時", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-prefix-on-the-change-verb",
+    "content": "棚卸しは6月3日の9時から行う",
+    "news": "棚卸しですが、6月5日の14時に再延期です。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "6月3日9時", "after": "6月5日14時", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-how-far",
+    "content": "棚卸しは6月3日の9時から行う",
+    "news": "棚卸しは6月5日の14時に大幅延期となりました。",
+    "matched": true,
+    "change": {"subject": "棚卸し", "before": "6月3日9時", "after": "6月5日14時", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-inside-a-name",
+    "content": "今回の定例は6月3日。次回の定例は6月10日",
+    "news": "次回の定例は6月12日に変更です。",
+    "matched": true,
+    "change": {"subject": "次回の定例", "before": "6月10日", "after": "6月12日", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-names-a-part",
+    "content": "一部の機能は6月3日に公開する。残りは6月10日",
+    "news": "一部の機能の公開は6月5日に延期です。",
+    "matched": true,
+    "change": {"subject": "一部の機能の公開", "before": "6月3日", "after": "6月5日", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-as-the-topic",
+    "content": "今回は6月3日。次回は6月10日",
+    "news": "今回は6月12日に延期します。",
+    "matched": true,
+    "change": {"subject": "今回", "before": "6月3日", "after": "6月12日", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-as-the-topic-of-a-part",
+    "content": "一部は6月3日に公開する。残りは6月10日",
+    "news": "一部は6月5日に延期です。",
+    "matched": true,
+    "change": {"subject": "一部", "before": "6月3日", "after": "6月5日", "state": "moved", "main": true}
+  },
+  {
+    "id": "manner-word-set-off-by-a-comma",
+    "content": "見学会は7月2日の10時から",
+    "news": "見学会の件です。急遽、7月9日の10時からに変更になりました。",
+    "matched": true,
+    "change": {"subject": "見学会", "before": "7月2日10時", "after": "7月9日10時", "state": "moved", "main": true}
   }
 ]

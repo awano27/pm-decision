@@ -819,6 +819,9 @@ def reply_request(out, ap, num, item, post, bridge, send, retry_only=False):
         if outcome == "unknown":
             rec["told"] = True
         state[str(i)] = rec
+        if outcome == "done" and action.get("variant") == "ask_back":
+            from . import promises
+            promises.open_waiting(item, datetime.fromisoformat(rec["at"]), chat)
         _log(out, {**base, "state": outcome, "excerpt": text[:120], **({"error": error} if error else {})})
         ap.save()
         _tell(post, _reply_result_text(num, outcome, to, error) + note)
@@ -835,6 +838,9 @@ def close_unknown(out, ap, num, item):
             st["state"], st["closed_at"] = "closed", _now()
             act = item["record"]["actions"][int(i)]
             if act.get("type") in REPLY_KINDS:       # a reply: nothing about the other chat is read or written
+                if act.get("variant") == "ask_back":
+                    from . import promises
+                    promises.open_waiting(item, datetime.fromisoformat(st["closed_at"]), act.get("reply_chat"))
                 _log(out, {"id": num, "key": st.get("key"), "type": act.get("type"), "state": "closed"})
             else:
                 _log(out, {"id": num, "key": st.get("key"), "type": act.get("type") or "ado.comment", "target": str(act.get("id")), "state": "closed",

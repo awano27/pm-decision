@@ -330,7 +330,7 @@ class TestReadingWritesNothingAndAsksNobody(unittest.TestCase):
             memory.history(idx, items["13"]["record"], 13)
             memory.same_person_count(items, 13, items["13"]["record"], NOW)
             with contextlib.redirect_stdout(io.StringIO()):
-                text = memory.show(d, 13)
+                text = memory.show(d, 13, now=NOW)
             self.assertIn("これまでの経緯:", text)
             self.assertEqual(snapshot(d), before)
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), sorted(before))
@@ -384,7 +384,7 @@ class TestTheDetailAndTheTerminal(unittest.TestCase):
 
     def detail(self, d):
         b = FakeBridge(replies=["詳細 13"])
-        notify.collect(d, b, send=True)
+        notify.collect(d, b, send=True, now=NOW)
         return b.posts[-1][0]
 
     def test_the_kimeru_memory_command_shows_the_history_with_the_setting_off(self):
@@ -393,9 +393,9 @@ class TestTheDetailAndTheTerminal(unittest.TestCase):
             write_state(d, [(12, old, "approved"), (13, chat("19:c1#m-9"), "pending"), (14, GOLDEN_ADO, "pending")],
                         log=[{"at": at(2), "key": key_of(old), "id": 12, "status": "approved"}])
             with mock.patch.dict(os.environ, MEMO_OFF):
-                text = memory.show(d, 13)
-                none = memory.show(d, 14)
-                missing = memory.show(d, 99)
+                text = memory.show(d, 13, now=NOW)
+                none = memory.show(d, 14, now=NOW)
+                missing = memory.show(d, 99, now=NOW)
             self.assertEqual(text, f"[kimeru 経緯 #13] 佐藤さん: 仕様変更の可否\n"
                                    f"これまでの経緯:\n・{md(at(2))} #12 OK: 佐藤さん: 仕様変更の可否")
             self.assertIn("同じチャット・相手・作業項目・規則の過去の件はありません", none)
@@ -653,7 +653,7 @@ class TestTheIndexIsReadOnceAndTheTailIsSaid(unittest.TestCase):
         self.pad(20, 8.2)
         with mock.patch.dict(os.environ, MEMO_ON):
             b = FakeBridge(replies=["詳細 13"])
-            notify.collect(self.d, b, send=True)
+            notify.collect(self.d, b, send=True, now=NOW)
             text, _ = brief.build(self.d, StubBackend(), now=NOW, date="2026-10-12")
         self.assertFalse(any("自動決定は" in t[0] for t in b.posts) or "自動決定は" in text)
 
@@ -680,7 +680,7 @@ class TestSimilarItemsOfOtherChats(unittest.TestCase):
     def detail(self, d, env):
         with mock.patch.dict(os.environ, env):
             b = FakeBridge(replies=["詳細 13"])
-            notify.collect(d, b, send=True)
+            notify.collect(d, b, send=True, now=NOW)
             return b.posts[-1][0]
 
     def test_the_detail_lists_an_approved_item_of_another_chat_and_hides_the_name(self):

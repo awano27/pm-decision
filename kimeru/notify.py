@@ -174,6 +174,30 @@ def fresh_work(read):
     return out
 
 
+ANSWER_REVIEW = re.compile(r"^(回答|別件)\s*#?([1-9][0-9]*)\s*[.。!！]*$")
+
+
+def fresh_candidate_replies(read):
+    """Only below the latest card for that case. Approval/result markers cannot authorize this action."""
+    if test_mode():
+        return {}
+    latest = {}
+    choices = {}
+    for entry in scoped_timeline(read) or []:
+        marker = re.fullmatch(r"Q:(\d+):([0-9a-f]{16})", entry)
+        if marker:
+            n, token = marker.groups()
+            latest[n] = token
+            choices[n] = set()
+        elif entry.startswith(("P:", "X:")):
+            latest.pop(entry.split(":")[1], None)
+        elif entry.startswith("R:"):
+            match = ANSWER_REVIEW.fullmatch(unicodedata.normalize("NFKC", entry[2:]).strip())
+            if match and match[2] in latest:
+                choices[match[2]].add(match[1])
+    return {(n, token): next(iter(choices[n])) for n, token in latest.items() if len(choices[n]) == 1}
+
+
 def _hold_reply(line):
     """(number, None) for `保留 N`, (number, word) for `保留 N <いつ>` (R09, hold.py); None for any other line."""
     r = parse_reply(line)
@@ -233,10 +257,12 @@ def scoped_timeline(read, test=None):
         return None
     test = test_mode() if test is None else test
     last, out = {}, []   # last: the kind of the latest post of each number ("T" test, "M" real)
+    review_cards = set()   # A Q marker never changes which approval post receives OK/NG.
     for e in tl:
         head, _, rest = e.partition(":")
         if head in ("T", "TX", "P", "X"):
             num = rest.partition(":")[0]
+            review_cards.discard(num)
             last[num] = "T" if head in ("T", "TX") else "M"
             if test and head in ("T", "TX"):
                 out.append(("P:" if head == "T" else "X:") + rest)
@@ -248,10 +274,17 @@ def scoped_timeline(read, test=None):
         elif head == "U":   # R28: the nudge "[kimeru 未送信 #N ...]" (numbers only): the real reader only; it sets no kind for `last`
             if not test:    # (so the reply boundaries and the test/real split of fresh_entries do not change), see fresh_sent
                 out.append(e)
-        elif head == "K":   # R30: the deadline post "[kimeru 期限 #N ...]" (numbers only): a boundary for the work replies, real reader only
+        elif head in ("K", "Q"):   # Deadline and answer-review markers belong only to the real reader.
             if not test:
+                if head == "Q":
+                    review_cards.add(rest.partition(":")[0])
                 out.append(e)
         elif head == "R":
+            review = ANSWER_REVIEW.fullmatch(unicodedata.normalize("NFKC", rest).strip())
+            if review:
+                if not test and review[2] in review_cards:
+                    out.append(e)
+                continue
             num = _reply_number(rest)
             mine = last.get(num) == "T" if test else last.get(num) != "T"
             if mine and (num is not None or not test):
@@ -470,7 +503,8 @@ def _rules(rec, full):
 def _draft_mark(rec):
     """R12: with the setting post_kind_mark=1, a record that waits only for a writer's draft (held_reason "draft", cli._draft).
     False otherwise, so at 0 (the default) the texts are unchanged."""
-    return config.value("post_kind_mark") == "1" and rec.get("held_reason") == "draft"
+    return (config.value("post_kind_mark") == "1" and rec.get("held_reason") == "draft"
+            and (rec.get("ai_suitability") or {}).get("route") != "human")
 
 
 def _others(rec):
@@ -481,8 +515,40 @@ def _others(rec):
     return f" （ほかに依頼 {n - 1} 件）" if n >= 2 else ""
 
 
+def _review_focus(n, rec, why):
+    """One check for the reviewer. The recorded handoff always outranks the numeric level."""
+    assessment = rec.get("ai_suitability") or {}
+    level = assessment.get("level")
+    memo = rec.get("memo") or {}
+    if assessment.get("route") == "human":
+        reason = assessment.get("reason_code")
+        if reason == "human_authority":
+            return "誰の同意が必要か、決定権が誰にあるかを確認"
+        if reason == "unclear_request":
+            return "何を決めてほしいのか依頼者に確認"
+        if reason in ("truncated_input", "low_confidence") or level not in (1, 2, 3):
+            return "元の依頼を読み、対応方針を自分で判断"
+        if level == 3:
+            count = len(memo.get("options") or [])
+            if count >= 2:
+                return f"「詳細 {n}」で {count} 案を比較し、方針を選択"
+            return "候補ごとの影響を比べて方針を判断"
+        missing = [str(v) for v in memo.get("missing") or [] if str(v).strip()]
+        if missing and not why:  # _why_post already includes the missing material when present
+            if config.value("post_reason") == "1":
+                return _clip(" / ".join(missing), 60)
+            return f"「詳細 {n}」で不足情報 {len(missing)} 件を確認"
+        return "現場の事情を把握している担当者に確認" if level == 1 else "不足している条件を依頼者に確認"
+    if assessment.get("route") == "ai":
+        if level == 4:
+            return "提案の前提を依頼内容と照合"
+        if level == 5:
+            return f"承認前に「詳細 {n}」で OK の効果を確認"
+    return ""
+
+
 def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, related=None):
-    """The approval post "[kimeru #N]": at most 5 short lines. Everything else (the source text, the memo, every draft, the
+    """The short approval post "[kimeru #N]". Everything else (the source text, the memo, every draft, the
     revision, the kinds of action) is in the answer to `詳細 N` (format_detail). `full` is not shown here. `marks` (R09, hold.post_marks):
     {"day": 2} for an item that came back on the 2nd day of its hold, {"undated": ["3"]} for the undated holds named on this post.
     `precedent` (R16, memory.precedent): the text that ends the arrow line; None (memory=0) leaves the post as it was.
@@ -504,7 +570,12 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     draft_only = _draft_mark(rec)   # R12: 下書き: in the first line; the number "[kimeru #N]" stays where the reader looks for it
     from . import promises   # R31 (promises=1): a reply that answers an ask-back #M is marked after the number on the first line; "" otherwise
     answer = promises.answer_mark(rec)
-    lines = [f"[kimeru #{n}] {answer + ' ' if answer else ''}{'下書き: ' if draft_only else ''}{update}{_who(rec)}{_others(rec)}{held_mark}{resurfaced}{named}"]
+    from .attention import recorded_urgent
+    urgent = "【緊急】" if recorded_urgent(rec) else ""
+    lines = [f"[kimeru #{n}] {answer + ' ' if answer else ''}{'下書き: ' if draft_only else ''}{update}{urgent}{_who(rec)}{_others(rec)}{held_mark}{resurfaced}{named}"]
+    if rec.get("ai_suitability"):
+        from .ai_suitability import summary
+        lines.append(summary(rec["ai_suitability"]))
     if str(rec.get("event_kind") or "").startswith("ado.") and any(a.get("type") == "ado.comment" for a in actions) and not memo:
         proposal = "情報不足: 追記依頼のコメント案あり"
     else:
@@ -519,6 +590,9 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     why = _why_post(rec)   # R11 / T7: one line more, after the arrow line (it replaces nothing)
     if why:
         lines.append(why)
+    focus = _review_focus(n, rec, why)
+    if focus:
+        lines.append("確認点: " + focus)
     if rec.get("first_message"):   # R08: the newest message of a continued item, one line after the proposal (30 characters)
         newest = _clip((rec.get("event") or {}).get("text"), 30)
         if newest:
@@ -571,6 +645,8 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     if rec.get("copilot_request"):
         lines.append(f"↓ 次の投稿を Copilot に貼り、返った文面を 1 行で「下書き {n} 〈文面〉」と返信")
     reply = f"OK {n} / NG {n}"
+    if rec.get("ai_suitability"):
+        reply += f" / 保留 {n}"
     if drafts:
         reply += f" / 修正 {n} <点>"
     if any(a.get("ask_back") for a in drafts):
@@ -579,7 +655,7 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
     return "\n".join(lines)
 
 
-def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None):
+def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None, out=None):
     """The full text of an item ("[kimeru 詳細 #N]", the answer to `詳細 N`). `full` is the full text kept while the item waits
     (fulltext.load): the post then shows it and the earlier messages. `precedent` (R16, memory.history): the lines of
     「これまでの経緯」, shown above the reply line; None or empty (memory=0) adds nothing. `promise` (R18, promises.detail_lines): the
@@ -610,19 +686,29 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         else:
             effects.append("記録のみ")
     revision = rec.get("revision", 1)
-    lines = [f"[kimeru 詳細 #{n}] 判断が必要（{rec.get('graph')}）{_others(rec)} / 改訂 {revision}",
-             f"判断: {advice}", "次の一手: " + (next_action or no_memo),
-             "不足情報: " + (" / ".join(str(v) for v in missing) if missing else ("メモに記載なし" if memo else no_memo)),
-             "OK の効果: " + ("; ".join(dict.fromkeys(effects)) if effects else "記録のみ"),
-             f"{ev} #{rec.get('event_id')}"] + ado_lines(rec)
+    from . import guidance
+    assessed = bool(rec.get("ai_suitability"))
+    lines = [f"[kimeru 詳細 #{n}] 判断が必要（{rec.get('graph')}）{_others(rec)} / 改訂 {revision}"]
+    if assessed:
+        lines.extend(guidance.review_lines(rec))
+    else:
+        lines.extend([f"判断: {advice}", "次の一手: " + (next_action or no_memo)])
+    if out is not None:
+        reminder = guidance.reminder(out, rec)
+        if reminder:
+            lines.append(reminder)
+    lines.extend(["不足情報: " + (" / ".join(str(v) for v in missing) if missing else ("メモに記載なし" if memo else no_memo)),
+                  "OK の効果: " + ("; ".join(dict.fromkeys(effects)) if effects else "記録のみ"),
+                  f"{ev} #{rec.get('event_id')}"] + ado_lines(rec))
     why = _why(rec)   # R11: under the header, when post_reason=1
-    lines[1:1] = _rules(rec, full) + ([why] if why else [])   # R25: the words a rule read come first, then R11's question
+    pos = 2 if assessed else 1
+    lines[pos:pos] = _rules(rec, full) + ([why] if why else [])   # R25: the words a rule read come first, then R11's question
     rf = rec.get("read_full") or {}
     if rf.get("state") == "preview_only":
         lines.append("⚠ プレビューだけで判断しました（" + str(rf.get("why", ""))[:100] + "）。元のメッセージを Teams で確認してください")
     if rf.get("note"):   # the chat that was open could not be put back (also when nothing could be read)
         lines.append("⚠ " + rf["note"])
-    if rec.get("advice"):
+    if rec.get("advice") and not assessed:  # already shown in 判断
         lines.append(f"内容: {rec['advice']}")
     if rec.get("actions"):
         lines.append("承認の対象: " + ", ".join(a.get("type", "?") for a in rec["actions"])
@@ -644,15 +730,21 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None)
         lines.append("最初のメッセージ: " + str(first)[:120])
     for f in (rec.get("followups") or [])[-3:]:
         lines.append("続きのメッセージ: " + str(f.get("text", ""))[:120])
-    if memo:
+    show_summary = memo.get("summary")
+    if assessed and show_summary and f"推奨案: {show_summary}" in lines:
+        show_summary = None
+    if memo and (not assessed or show_summary or memo.get("options") or rec.get("memo_unverified")):
         lines.append(f"{writer_mod.writer_label(rec)} のメモ:")
-        if memo.get("summary"):
-            lines.append(f"・要点: {memo['summary']}")
-        if memo.get("missing"):
+        if show_summary:
+            lines.append(f"・要点: {show_summary}")
+        if memo.get("missing") and not assessed:
             lines.append("・足りない情報: " + " / ".join(memo["missing"]))
         if memo.get("options"):
-            lines.append("・選択肢: " + " / ".join(memo["options"]))
-        if memo.get("next"):
+            if assessed:
+                lines.extend(f"・選択肢 {i}　{option}" for i, option in enumerate(memo["options"], 1))
+            else:
+                lines.append("・選択肢: " + " / ".join(memo["options"]))
+        if memo.get("next") and not assessed:
             lines.append(f"・次の一手: {memo['next']}")
         if rec.get("memo_unverified"):
             lines.append("⚠ メモに、元の材料に無い日付・数値・人名: " + ", ".join(rec["memo_unverified"]))
@@ -1310,6 +1402,7 @@ ACK = {"approved": "承認", "rejected": "却下", "held": "保留", "expired": 
        "reposted": "文面を確認して OK し直してください",
        "reapproval": "承認のあとに作業項目が更新されていたため変更せず、出し直します（OK し直してください）",
        "learned": "学習を採用しました（基準を変えました）", "learn_stale": "学習（基準が変わっていたため採用せず）",
+       "answer_received": "回答受領を記録", "answer_unrelated": "別件（回答待ちを継続）",
        "sent_confirmed": "送った（催促を止めました）", "reply_send": "送る（結果は自分とのチャットへ）"}
 
 
@@ -1875,7 +1968,7 @@ def _clear_case_attempt(item):
         item.pop(name, None)
 
 
-def flush_outbox(ap, bridge, send):
+def flush_outbox(ap, bridge, send, *, cards=None):
     """Post what waits in the outbox (results, texts ready to copy), once, all together. Only with send=True. What was not
     delivered stays for the next cycle, in order; after the first one that cannot be posted the rest is not tried (Teams is not
     reachable: the attempts grow with the cycles, not with the square of the items). A delivered result post ("[kimeru 実行 #N]")
@@ -1887,6 +1980,19 @@ def flush_outbox(ap, bridge, send):
         return False
     for k, text in enumerate(box):
         fsutil.refresh(ap.path.with_name("approvals.lock"))
+        review = re.match(r"^\[kimeru 回答候補 #(\d+) ([0-9a-f]{16})\]", str(text))
+        if review:
+            # A delayed outbox may outlive a manual receipt or dismissal.
+            item = ap.data.get("items", {}).get(review[1]) or {}
+            active = (cards or {}).get(review[1])
+            wait = item.get("waiting") or {}
+            if (not active or active["candidate"]["id"] != review[2] or wait.get("candidate_notice") != review[2]
+                    or (item.get("work") or {}).get("state") == "done"):
+                if wait.get("candidate_notice") == review[2]:
+                    wait.pop("candidate_notice", None)
+                ap.data["outbox"] = box[k + 1:]
+                ap.save()
+                continue
         handoff = re.match(r"^\[kimeru (?:送信用|本文) #(\d+)\]", str(text))
         handoff_item = ap.data.get("items", {}).get(handoff.group(1)) if handoff else None
         revision = handoff_item.get("revision", 1) if handoff_item else None
@@ -2104,7 +2210,8 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
     # Establish a safe read before any pending execution, outbox write or state change.
     from . import spot
     work_wait = real and send and work.awaiting(ap.data, clock)
-    case_wait = work_wait or any(waiting(it) for it in ap.data["items"].values())
+    cards = promises.review_cards(out, ap.data["items"], clock) if real and send and not test_mode() else {}
+    case_wait = bool(cards) or work_wait or any(waiting(it) for it in ap.data["items"].values())
     spot_wait = real and send and spot.awaiting(out, clock)
     read = None
     if case_wait or spot_wait:
@@ -2119,7 +2226,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
             return []
     flushed = True
     if send and ap.data.get("outbox"):
-        flushed = flush_outbox(ap, bridge, True)   # results that could not be posted last time
+        flushed = flush_outbox(ap, bridge, True, cards=cards)   # results that could not be posted last time
     adopted = []   # R21: an OK on a learn card that was given on a run without real and send is adopted now (learn.py; Teams is not read)
     if real and send:
         for num, it in ap.data["items"].items():
@@ -2162,6 +2269,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         for num in fresh_sent(read):
             it = ap.data["items"].get(num)
             if it and sent.confirm(it, clock):
+                promises.open_waiting(it, clock, it[sent.BASE].get("chat_id"))
                 changes.append({"id": int(num), "status": "sent_confirmed"})
         sent.nudge(ap.data, post, clock)   # the post is put in the outbox (make_post) and flushed at the end of this step
     if real and send and work.enabled():   # R30: the work replies below a deadline post (before today's post: they are read against the screen as it was)
@@ -2171,6 +2279,8 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
             except work.WorkError:
                 continue   # a journal that cannot be read stops this reply only; the cycle goes on
         work.due_notice(ap.data, post, clock)   # the deadline post of the day, once (put in the outbox like the other posts)
+    if cards:
+        changes.extend(promises.review_candidates(ap.data["items"], cards, fresh_candidate_replies(read), clock, post))
     if real:   # a decision reply of a post that has left the screen is not read: say so once and post the item again (nothing is approved)
         unseen_changed = False
         for num, line in unseen_reply_numbers(read):
@@ -2208,13 +2318,13 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         if not memory.enabled():
             return None
         if "idx" not in past:
-            past["idx"] = memory.index(out, ap.data["items"])
+            past["idx"] = memory.index(out, ap.data["items"], now=clock)
         return memory.history(past["idx"], it["record"], num)
 
     def similar_of(num, it, full):   # K07 (memory=1 and recall=1 only): decided items of other chats with overlapping words
         if not memory.enabled():
             return None
-        return memory.similar_lines(out, it["record"], num, text=(full or {}).get("text"))
+        return memory.similar_lines(out, it["record"], num, now=clock, text=(full or {}).get("text"))
 
     def promise_of(num, it):   # R18 (promises=1 only): the chat's open promises in 詳細 N; None at promises=0 (nothing is read)
         from . import promises
@@ -2324,7 +2434,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
                 redo_done.add(num)
                 from . import fulltext
                 detail_full = fulltext.load(out, it["key"])
-                text = format_detail(int(num), it["record"], detail_full, precedent=history_of(num, it),
+                text = format_detail(int(num), it["record"], detail_full, out=out, precedent=history_of(num, it),
                                      promise=promise_of(num, it), similar=similar_of(num, it, detail_full))
                 if real and labels.enabled():   # the question the route was unsure of, numbered: kept for `違う N k`
                     text = labels.attach(it, int(num), text)
@@ -2378,7 +2488,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
         learn.on_status(it, new, now)   # R21: a card's own state (OK waits to be adopted; NG keeps the question quiet for 28 days)
         if new == "approved":
             measurement_for(it).setdefault("approval_observed_at", measurement_now())
-            promises.open_waiting(it, clock)   # R31 (promises=1): an approved ask-back reply waits for the answer of its chat (item.waiting); other items get nothing
+            promises.note_approval(it)
             from . import sent   # R14: with sent_watch=1, the list signature of the reply's chat is kept, to see the send later (sent.py)
             if sent.enabled() and not learn.is_card(it):
                 sent.note_approval(it, sent.list_signatures(out), now)
@@ -2403,7 +2513,7 @@ def _collect(out, bridge, writer=None, real=False, send=False, now=None, brief_h
     changes = adopted + changes
     ap.save(compact=learn.purge_all(ap.data))   # R34: a card answered in this run gives up its wording (compact: no .bak keeps it)
     if send and flushed and ap.data.get("outbox"):
-        flush_outbox(ap, bridge, True)   # the results of this step, all together (once per cycle)
+        flush_outbox(ap, bridge, True, cards=cards)   # the results of this step, all together (once per cycle)
     if changes:
         from datetime import datetime, timezone
         at = datetime.now(timezone.utc).isoformat(timespec="seconds")

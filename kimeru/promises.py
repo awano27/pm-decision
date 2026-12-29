@@ -1,6 +1,7 @@
 """約束の台帳 (R18): what the PM promised a chat, and the decisions asked for this week, with the day each falls due (setting promises=1).
 
-Read only: approvals.json and decisions.jsonl are read, nothing is written and no file is added. No model is asked, and nothing here
+The ledger and reminder views are read-only. Explicit manual receipts use the same approval lock as auto-matching.
+No model is asked, and nothing here
 changes a rank, a subject or a judgment: the only effect on a judgment is needs_human (and its advice) of a status question from a chat
 with an overdue promise (status_guard). Three sources:
   (a) an approved reply (teams.reply) whose sentence says a commitment with a deadline ("金曜までに回答します"). The deadline counts
@@ -13,12 +14,14 @@ An (a) or (c) promise is closed when the item's work is done, and it is left out
 Where it shows (promises=1 only): the morning brief's 約束 section, the end of the arrow line of a new post from the same chat, 詳細 N
 (the chat's open promises of a and c). With promises=0 nothing here is read.
 """
+import hashlib
+import json
 import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import brief, config, fsutil, memory, plan, work
+from . import attention, brief, config, fsutil, memory, plan, work
 
 PROMISE_KEEP_DAYS = 7       # an (a) or (c) promise is shown this many days after its day, then left out
 DECISION_SHOW_DAYS = 2      # a (b) decision is shown until this many days after its day (the brief drops it on that day)
@@ -300,7 +303,7 @@ def status_guard(res, event, out, now=None):
 
 
 # --- R31 (promises=1): the answer to an approved ask-back (`聞き返し N`, then `OK N`). The wait is item.waiting = {chat_id, since} in
-# approvals.json (written at the approval and ended by a collect that holds the lock); the answer is decisions.jsonl's answers_case.
+# approvals.json (opened on confirmed send and ended by a collect that holds the lock); the answer is decisions.jsonl's answers_case.
 # The judgment never reads the wait: answer_for only annotates the record after the judgment is made.
 ANSWER_SHOW_DAYS = 1                  # 「返事が来ました」 is shown in the brief of the day the answer came and of this many days after it
 ANSWER_LINE = "返事が来ました: #{n}"
@@ -347,34 +350,185 @@ def _ask_back_chat(item):
     return None
 
 
-def open_waiting(item, when):
-    """promises=1: an approved ask-back reply waits for the answer of its chat: item.waiting = {chat_id, since} with `since` the approval's
-    time. Any other item gets nothing. The caller (notify's approval step) saves approvals.json. promises=0: nothing."""
-    if not enabled():
+def note_approval(item):
+    """Arm one send confirmation for this revision. An OK alone never starts a wait."""
+    if enabled():
+        item.pop("waiting", None)
+        item.pop("ask_pending_send", None)
+        if _ask_back_chat(item):
+            item["ask_pending_send"] = True
+
+
+def open_waiting(item, when, chat):
+    """Consume the flag once, inside the same approval lock/save as the confirmed send."""
+    if (not item.get("ask_pending_send") or not enabled() or item.get("status") != "approved"
+            or not chat or chat != _ask_back_chat(item)):
         return
-    chat = _ask_back_chat(item)
-    if chat:
-        item["waiting"] = {"chat_id": chat, "since": when.astimezone().isoformat(timespec="seconds")}
+    item["waiting"] = {"chat_id": chat, "since": when.astimezone().isoformat(timespec="seconds")}
+    item.pop("ask_pending_send")
 
 
-def answer_for(out, ev, now=None):
-    """promises=1: the number of the approved ask-back whose answer the new message `ev` is, or None. It is the first message of the
-    wait's chat that is newer than the approval (the message's own time, `now` when it has none) and no answer is recorded yet. Reads
-    approvals.json and the tail of decisions.jsonl; writes nothing (the judgment path never writes approvals.json)."""
-    if not enabled() or ev.get("kind") != "teams.chat" or not ev.get("chat_id"):
-        return None
+_CLOCK = re.compile(r"(?:本日|今日|明日|明後日)?(?:午前|午後)?(?:[01]?\d|2[0-3])(?:時(?:半|[0-5]?\d分)?|:[0-5]\d)")
+_TIME_WORDS = re.compile(r"予定|見込み|します|です|[がはをにの]")
+
+
+def _question_answer(item, ev):
+    from . import fulltext
+    actions = item["record"].get("actions") or []
+    questions = [a.get("text") for a in actions if isinstance(a, dict) and a.get("type") == "teams.reply"
+                 and a.get("variant") == "ask_back"]
+    text = ev.get("text")
+    if len(questions) != 1 or not isinstance(questions[0], str) or not isinstance(text, str) or fulltext.truncated(text):
+        return "", ""
+    question, answer = (unicodedata.normalize("NFKC", s).strip().replace(" ", "") for s in (questions[0], text))
+    question = question.rstrip("?。")
+    answer = answer.rstrip("。!")
+    if re.search(r"[・と]|および", question) or SENTENCE_END.search(question):
+        return "", ""
+    return question, answer
+
+
+def _answers_question(item, ev):
+    """Only accept explicit choices and a single clock time for the same subject. Unrecognized replies leave the wait open."""
+    question, answer = _question_answer(item, ev)
+    if re.fullmatch(r"(?:[^、,]+の件[、,])?(?:どの案|何案|どちらの案)[^、,]*", question):
+        return bool(re.fullmatch(r"(?:[A-Za-z]|\d+)案(?:です|でお願いします|で進めます)", answer))
+    if not re.search(r"何時|いつ|時刻|予定|見込み", question):
+        return False
+    # Discard only the time and known grammatical parts. Keep additional topics, negations and uncertainty
+    # so e.g. 復旧会議 at 15:00, or 復旧できません, cannot answer a question about 復旧 at 15:00.
+    body, count = _CLOCK.subn("", answer)
+    topic = _TIME_WORDS.sub("", re.sub(r"何時|いつ|時刻|教えてください|教えていただけますか|か$", "", question))
+    return count == 1 and len(topic) >= 2 and topic == _TIME_WORDS.sub("", body)
+
+
+def _plausible(item, ev):
+    """Narrow review hints. A clock alone in an unrelated discussion must not delay a reminder."""
+    question, answer = _question_answer(item, ev)
+    if not question or not answer or "?" in answer or re.search(r"(ですか|ますか|でしょうか)$", answer):
+        return False
+    if re.search(r"どの案|何案|どちらの案", question):
+        return bool(re.match(r"^(?:[A-Za-z]|\d+)案(?:が|で|に|を|だ|かな)", answer))
+    if not re.search(r"何時|いつ|時刻|予定|見込み", question) or len(_CLOCK.findall(answer)) != 1:
+        return False
+    # A short reply can omit the subject, e.g. 「15時に戻せそうです」.
+    starts_with_time = _CLOCK.match(answer)
+    if re.search(r"復旧|復帰|再開", question) and starts_with_time and re.match(
+            r"(?:に|頃|くらい|ごろ|まで)*(?:戻せ|戻り|戻る)", answer[starts_with_time.end():]):
+        return True
+    subject = re.split(r"は|の|を|いつ|何時", question, maxsplit=1)[0]
+    if not starts_with_time and not (len(subject) >= 2 and answer.startswith(subject)):
+        return False
+    verbs = ("復旧", "完了", "開始", "再開", "納品", "提出", "到着", "リリース")
+    return any(word in question and re.search(word + r"(?:する|さ|し|でき|予定|見込|可能|は|に|が|で|の予定|の見込|$)", answer)
+               for word in verbs)
+
+
+def _same_contact(item, ev):
+    """Legacy records can lack chat_kind. Group titles never establish the respondent's identity."""
+    record = item["record"]
+    original = record.get("event") or {}
+    if str(ev["id"]) in (str(record.get("event_id")), str(original.get("id"))):
+        return False
+    if original.get("chat_kind") not in (None, "oneOnOne") or original.get("mentions_me"):
+        return False
+    if original.get("chat_id") != ev["chat_id"]:
+        return False
+    return not original.get("author") or original["author"] == ev.get("author")
+
+
+def _current_answer(row, item):
+    """Reuse a recorded answer only for the same question. Older records have only their log timestamp."""
+    wait = item.get("waiting")
+    chat = _chat_of_row(row)
+    if not chat or not isinstance(wait, dict) or chat != wait.get("chat_id") or chat != _ask_back_chat(item):
+        return False
+    since = _stamp(wait.get("since"))
+    if "answer_wait" in row:
+        ref = row["answer_wait"]
+        if (not isinstance(ref, dict) or ref.get("since") != wait.get("since")
+                or ref.get("revision") != item.get("revision")):
+            return False
+        received = _stamp(ref.get("at"))
+    else:
+        received = _stamp(row.get("at"))
+    return bool(since and received and received > since)
+
+
+def _answered_items(items, rows):
+    return {str(n) for row in rows if (n := _answer_no(row)) is not None
+            and _current_answer(row, items.get(str(n)) or {})}
+
+
+def answer_fields(out, ev, now=None, *, arrival=None):
+    """Return the unique unanswered ask-back matching this later message. Never use processing time as evidence
+    of when the other person replied. For Teams UI, accept a clock label verified by pull.arrival_of()."""
+    if (not enabled() or ev.get("kind") != "teams.chat" or not ev.get("chat_id") or not ev.get("id")
+            or ev.get("chat_kind") not in (None, "oneOnOne") or ev.get("mentions_me")):
+        return {}
+    when = _stamp(ev.get("ts"))
+    if when is None and arrival and arrival.get("arrival_source") == "label":
+        when = _stamp(arrival.get("arrived_at"))
+    if when is None or when > (now or datetime.now(timezone.utc)).astimezone():
+        return {}
     data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
     items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), dict) else {}
     chat = ev["chat_id"]
-    open_ = [(_stamp(it["waiting"].get("since")), int(n)) for n, it in _waits(items)
-             if it.get("status") == "approved" and it["waiting"].get("chat_id") == chat and _stamp(it["waiting"].get("since"))]
+    open_ = [(int(n), it) for n, it in _waits(items)
+             if it.get("status") == "approved" and (it.get("work") or {}).get("state") != "done"
+             and it["waiting"].get("chat_id") == chat
+             and (since := _stamp(it["waiting"].get("since"))) and when > since and _ask_back_chat(it) == chat
+             and _same_contact(it, ev)]
     if not open_:
-        return None
-    when = _stamp(ev.get("ts")) or (now if now is not None else datetime.now(timezone.utc))
-    when = when if when.tzinfo else when.astimezone()
-    answered = {_answer_no(r) for r in memory._tail_rows(Path(out) / "decisions.jsonl") if _chat_of_row(r) == chat}
-    due = [(since, n) for since, n in open_ if when > since and n not in answered]
-    return max(due)[1] if due else None
+        return {}
+    answered = _answered_items(items, memory._tail_rows(Path(out) / "decisions.jsonl"))
+    waiting = [(n, it) for n, it in open_ if str(n) not in answered]
+    matches = [n for n, it in waiting if _answers_question(it, ev)]
+    if len(matches) == 1:
+        item = items[str(matches[0])]
+        return {"answers_case": matches[0], "answer_wait": {"at": when.isoformat(),
+                "since": item["waiting"]["since"], "revision": item.get("revision")}}
+    # No inferred link when several outstanding asks might compete. Store the observed
+    # timestamp here, since the ordinary event excerpt does not keep ev.ts.
+    if len(waiting) != 1:
+        return {}
+    n, item = waiting[0]
+    if not _plausible(item, ev):
+        return {}
+    return {"answer_candidate": {"case": n, "at": when.isoformat(), "since": item["waiting"]["since"],
+                                 "revision": item.get("revision")}}
+
+
+def answer_for(out, ev, now=None, *, arrival=None):
+    """An automatically accepted answer only. A review candidate never ends the wait."""
+    return answer_fields(out, ev, now, arrival=arrival).get("answers_case")
+
+
+def _candidates(items, rows, today):
+    """First unreviewed hint per question. Bind each reply to this wait, revision and incoming message."""
+    from . import stats
+    found = {}
+    for row in rows:
+        candidate = row.get("answer_candidate")
+        if not isinstance(candidate, dict) or row.get("event_kind") != "teams.chat" or _answer_no(row) is not None:
+            continue
+        n = str(candidate.get("case"))
+        item = items.get(n) or {}
+        wait = item.get("waiting")
+        if (n in found or not isinstance(wait, dict) or candidate.get("since") != wait.get("since")
+                or candidate.get("revision") != item.get("revision") or _chat_of_row(row) != wait.get("chat_id")
+                or not row.get("event_id") or stats._sample_or_demo_decision(row) or stats._sample_or_demo_item(item)):
+            continue
+        at, since = _stamp(candidate.get("at")), _stamp(wait.get("since"))
+        if not at or not since or at <= since or at.astimezone().date() > today:
+            continue
+        text = _clip((row.get("event") or {}).get("text"), 100)
+        signature = [n, item.get("key"), item.get("revision"), wait.get("since"), wait.get("chat_id"),
+                     row["event_id"], candidate["at"], text]
+        token = hashlib.sha256(json.dumps(signature).encode("utf-8")).hexdigest()[:16]
+        if text and token not in (wait.get("unrelated") or []):
+            found[n] = {"id": token, "at": candidate["at"], "text": text}
+    return found
 
 
 def close_waiting(out, items):
@@ -387,13 +541,11 @@ def close_waiting(out, items):
     if not waits:
         return False
     rows = memory._tail_rows(Path(out) / "decisions.jsonl")
-    ended = False
+    answered = _answered_items(items, rows)
     for n, it in waits:
-        chat = it["waiting"].get("chat_id")
-        if any(_answer_no(r) == int(n) and _chat_of_row(r) == chat for r in rows):
+        if n in answered:
             it.pop("waiting", None)
-            ended = True
-    return ended
+    return bool(answered)
 
 
 def answer_mark(rec):
@@ -403,18 +555,231 @@ def answer_mark(rec):
     return f"（#{n} への返事？）" if n is not None else ""
 
 
-def answer_lines(out, now=None):
-    """promises=1: 「返事が来ました: #3」 for each answer the judge decided by itself (no notice, not sent to the PM), on the day it came and
-    ANSWER_SHOW_DAYS after it. Read only: the tail of decisions.jsonl. [] when there is none."""
+def _business_days(start, today):
+    """Local weekdays after the send date, through today. No company holiday calendar."""
+    weeks, rest = divmod(max(0, (today - start).days), 7)
+    return weeks * 5 + sum((start.weekday() + i) % 7 < 5 for i in range(1, rest + 1))
+
+
+def _followups(items, rows, today):
+    """Group unanswered questions by stable chat ID. A candidate suppresses only its own reminder."""
+    answered = _answered_items(items, rows)
+    candidates = _candidates(items, rows, today)
+    groups = {}
+    for n, it in _waits(items):
+        progress = it.get("work") if isinstance(it.get("work"), dict) else {}
+        chat = it["waiting"].get("chat_id")
+        if (it.get("status") != "approved" or progress.get("state") == "done"
+                or not isinstance(chat, str) or not chat.strip() or _ask_back_chat(it) != chat
+                or n in answered):
+            continue
+        rec = it["record"]
+        ev = rec.get("event") if isinstance(rec.get("event"), dict) else {}
+        sent = _stamp(it["waiting"].get("since"))
+        day = sent.astimezone().date() if sent else None
+        elapsed = _business_days(day, today) if day and day <= today else None
+        reminded = _stamp(it["waiting"].get("reminded_at"))
+        since_reminder = _business_days(reminded.astimezone().date(), today) if reminded else elapsed
+        urgent = attention.recorded_urgent(rec)
+        explicit = due = work._day(progress.get("due"))
+        if due is None:
+            due = min((r["due"] for r in _from_item(n, it, rec, ev) if r["src"] == "c"), default=None)
+        reason = "緊急" if urgent else "作業期限超過" if due and due < today else "作業期限は今日" if due == today else ""
+        question = next((a.get("text") for a in rec.get("actions", []) if isinstance(a, dict)
+                         and a.get("type") == "teams.reply" and a.get("variant") == "ask_back"), "")
+        groups.setdefault(chat, []).append({
+            "n": int(n), "who": _clip(_who(ev), 30) if ev.get("chat_id") == chat else "",
+            "text": _clip(question, 100), "sent": day, "days": elapsed, "reason": reason,
+            "candidate": candidates.get(n), "deadline": explicit,
+            "ready": n not in candidates and elapsed is not None and min(elapsed, since_reminder) >= (1 if reason else 2),
+        })
+    return list(groups.values())
+
+
+def _label(row):
+    days = f"{row['days']} 営業日" if row["days"] is not None else "経過不明"
+    reason = f"・{row['reason']}" if row["reason"] else ""
+    return f"#{row['n']}（{days}{reason}）"
+
+
+def _draft(ready):
+    """Quote the confirmed questions with their original dates. Only an explicit work date can be quoted."""
+    points = []
+    for row in ready:
+        question = f"「{row['text']}」" if row["text"] else "件"
+        deadline = f"（こちらの作業期限 {row['deadline']}）" if row["deadline"] else ""
+        points.append(f"{_md(row['sent'])} にお伺いした{question}{deadline}")
+    topic = points[0] if len(points) == 1 else f"以下の {len(points)} 件"
+    lines = [f"{topic}について、その後の状況を教えていただけますでしょうか。"]
+    if len(points) > 1:
+        lines.extend("・" + point for point in points)
+    lines.append("お忙しいところ恐れ入りますが、よろしくお願いいたします。")
+    return "\n".join(lines)
+
+
+def followup_text(out, now=None):
+    """Local review only. No reminder is sent or recorded as sent."""
+    if not enabled():
+        return "回答待ちの追跡は無効です（promises=0）。"
     today = (now or datetime.now(timezone.utc)).astimezone().date()
+    data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
+    groups = _followups(data["items"], memory._tail_rows(Path(out) / "decisions.jsonl"), today)
+    if not groups:
+        return "聞き返しの回答待ちはありません。"
+    lines = ["聞き返しの回答待ち（下書きのみ。送信前に Teams で回答の有無と宛先を確認してください）"]
+    for group in groups:
+        lines.append("■ " + (group[0]["who"] or "相手名未記録"))
+        for row in group:
+            if row["candidate"]:
+                lines.append(f"  回答候補あり {_label(row)} {row['text']}")
+                lines.append(f"    受信「{row['candidate']['text']}」")
+                lines.append(f"    受領なら --answered {row['n']} / 別件なら --unrelated {row['n']}")
+                continue
+            label = "再確認候補" if row["ready"] else "回答待ち"
+            lines.append(f"  {label} {_label(row)} {row['text']}")
+        ready = [row for row in group if row["ready"]]
+        if ready:
+            lines.append("  下書き　" + _draft(ready))
+    return "\n".join(lines)
+
+
+def mark_answered(out, number):
+    """Manually acknowledge a received answer, independently of approval, delivery and work state."""
+    return _mark_wait(out, number, False)
+
+
+def mark_reminded(out, number):
+    """Record a manually sent reminder for the eligible questions in the same consolidated draft."""
+    return _mark_wait(out, number, True)
+
+
+def mark_unrelated(out, number):
+    """Dismiss only the currently shown candidate. The original question remains open."""
+    return _mark_wait(out, number, False, unrelated=True)
+
+
+def _record_review(item, candidate, now, *, unrelated, source):
+    if unrelated:
+        if not candidate:
+            raise ValueError("現在の回答候補はありません。")
+        wait = item["waiting"]
+        wait.setdefault("unrelated", []).append(candidate["id"])
+        wait.pop("candidate_notice", None)
+        return
+    if not isinstance(item.get("answer_history", []), list):
+        raise ValueError("回答受領履歴が不正です。")
+    receipt = {"at": now.astimezone().isoformat(timespec="seconds"), "source": source,
+               "since": item.pop("waiting").get("since"), "revision": item.get("revision")}
+    if candidate:
+        receipt["candidate"] = candidate["id"]
+    item.setdefault("answer_history", []).append(receipt)
+
+
+def review_cards(out, items, now):
+    """A self-chat review card never acts as an approval, work or delivery command."""
+    if not enabled() or not any(_waits(items)):
+        return {}
+    rows = memory._tail_rows(Path(out) / "decisions.jsonl")
+    if not any(row.get("answer_candidate") for row in rows):
+        return {}
+    return {str(r["n"]): r for group in _followups(items, rows, now.astimezone().date())
+            for r in group if r["candidate"]}
+
+
+def review_candidates(items, cards, replies, now, post):
+    """Only the matching visible self-chat card can receive an answer. The approval lock is held."""
+    changes = []
+    for n, row in cards.items():
+        item = items[n]
+        candidate = row["candidate"]
+        token = candidate["id"]
+        wait = item.get("waiting")
+        if not wait or (item.get("work") or {}).get("state") == "done":
+            continue
+        if wait.get("candidate_notice") != token:
+            wait["candidate_notice"] = token
+            post(f"[kimeru 回答候補 #{n} {token}]\n質問「{row['text']}」\n受信「{candidate['text']}」\n"
+                 f"回答として扱う場合は「回答 {n}」、別の話題なら「別件 {n}」")
+        elif (word := replies.get((n, token))):
+            unrelated = word == "別件"
+            _record_review(item, candidate, now, unrelated=unrelated, source="self_chat")
+            changes.append({"id": int(n), "status": "answer_unrelated" if unrelated else "answer_received"})
+    return changes
+
+
+def _mark_wait(out, number, reminder, now=None, *, unrelated=False):
+    from . import notify
+    now = (now or datetime.now(timezone.utc)).astimezone()
+    if not enabled():
+        raise ValueError("回答待ちの追跡は無効です（promises=0）。")
+    if not re.fullmatch(r"[1-9][0-9]*", str(number)):
+        raise ValueError("案件番号を指定してください。")
+    with fsutil.exclusive(notify.lock_path(out)) as got:
+        if not got:
+            raise ValueError("別の処理が案件を更新中です。後で再試行してください。")
+        ap = notify.Approvals(out)
+        # Never modify an older backup when the current file is missing or damaged.
+        try:
+            ap.data = json.loads(ap.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("案件の記録を読み取れません。") from None
+        if not isinstance(ap.data, dict) or not isinstance(ap.data.get("items"), dict):
+            raise ValueError("案件の記録が不正です。")
+        item = ap.data["items"].get(str(number))
+        groups = _followups(ap.data["items"], memory._tail_rows(Path(out) / "decisions.jsonl"), now.date())
+        group = next((g for g in groups if any(r["n"] == int(number) for r in g)), None)
+        if not group:
+            raise ValueError(f"#{number} は回答待ちではありません。")
+        if reminder:
+            ready = [str(row["n"]) for row in group if row["ready"]]
+            if str(number) not in ready:
+                raise ValueError(f"#{number} は現在の再確認候補ではありません。")
+            for n in ready:
+                ap.data["items"][n]["waiting"]["reminded_at"] = now.isoformat(timespec="seconds")
+            ap.save()
+            return "同じチャットの再確認を記録しました。対象 " + "、".join("#" + n for n in ready)
+        row = next(r for r in group if r["n"] == int(number))
+        _record_review(item, row["candidate"], now, unrelated=unrelated, source="manual")
+        try:
+            ap.save()
+        except OSError:
+            raise ValueError("回答の確認結果を保存できませんでした。") from None
+    if unrelated:
+        return f"#{number} の候補を別件と記録しました。回答待ちは継続します。"
+    return f"#{number} の回答受領を記録しました。作業の進捗は変更していません。"
+
+
+def answer_lines(out, now=None):
+    """Open ask-backs by number, then recent answers that did not already go to the PM."""
+    today = (now or datetime.now(timezone.utc)).astimezone().date()
+    data = fsutil.read_json(Path(out) / "approvals.json", {"items": {}})
+    items = data.get("items") if isinstance(data, dict) and isinstance(data.get("items"), dict) else {}
     lines = []
-    for rec in memory._tail_rows(Path(out) / "decisions.jsonl"):
+    rows = memory._tail_rows(Path(out) / "decisions.jsonl")
+    groups = _followups(items, rows, today)
+    waiting = [r["n"] for group in groups for r in group]
+    for rec in rows:
         n = _answer_no(rec)
-        if n is None or rec.get("needs_human") or rec.get("notify"):
+        if n is None or n in waiting or rec.get("needs_human") or rec.get("notify"):
             continue
         at = _stamp(rec.get("at"))
         if at is None or not 0 <= (today - at.astimezone().date()).days <= ANSWER_SHOW_DAYS:
             continue
         if ANSWER_LINE.format(n=n) not in lines:
             lines.append(ANSWER_LINE.format(n=n))
+    if waiting:
+        cases = "、".join(f"#{n}" for n in sorted(waiting)[:SHOW_MAX])
+        more = f" ほか {len(waiting) - SHOW_MAX} 件" if len(waiting) > SHOW_MAX else ""
+        lines.insert(0, f"聞き返しの回答待ち {len(waiting)} 件（{cases}{more}）")
+        if enabled():
+            candidates = [[_label(r) for r in group if r["ready"]] for group in groups]
+            targets = ["・".join(group[:SHOW_MAX]) + (" ほか" if len(group) > SHOW_MAX else "")
+                       for group in candidates if group]
+            if targets:
+                more = f" ほか {len(targets) - SHOW_MAX} チャット" if len(targets) > SHOW_MAX else ""
+                lines.insert(1, "再確認候補（チャット別） " + " / ".join(targets[:SHOW_MAX]) + more)
+            review = [f"#{r['n']}" for group in groups for r in group if r["candidate"]]
+            if review:
+                more = f" ほか {len(review) - SHOW_MAX} 件" if len(review) > SHOW_MAX else ""
+                lines.insert(1, "回答候補あり　" + "、".join(review[:SHOW_MAX]) + more)
     return lines

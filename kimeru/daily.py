@@ -229,6 +229,8 @@ def process_inbox(inbox, out, graphs, backend, playbooks, process, deadline=None
             break
         except Exception as e:
             _log(out, {"step": "judge", "file": f.name, "error": f"{type(e).__name__}: {e}"})
+            if perf is not None:
+                perf["invalid_files"] = perf.get("invalid_files", 0) + 1
             f.replace(done / (f.name + ".error"))
     return n
 
@@ -324,12 +326,21 @@ def cycle(out, inbox, graphs, backend, playbooks, process, bridge=None, send=Fal
     real=True (the `daily` command only): approvals carry out the kinds switched on with `config set execute`, and only in a
     cycle with send=True (an OK on a cycle without --send records the approval; the write waits for the next one). Anything else
     that calls this (the eval scripts, tests) only records."""
+    fixed_now = now
     now = now or datetime.now()
     out = Path(out)
     # the PC notification goes with the real Teams bridge only (tests and demos pass their own bridge)
     toaster = toaster or (notify.show_toast if bridge is None else None)
     bridge = bridge or notify.PowerShellBridge()
     r = {}
+    interval = budget  # daily --interval, before cycle_budget_sec overrides the processing deadline
+
+    def finish():
+        _log(out, {"step": "cycle", "report": r})
+        if real:
+            from . import health
+            health.record(out, r, fixed_now or datetime.now(), backend=backend, interval=interval, send=send, toaster=toaster)
+        return r
     fulltext.new_cycle()
     _log(out, {"step": "config", **config.report()})   # which settings this cycle runs with, and where they came from
     try:   # full texts kept past their time are deleted (the items are then treated as decided from the preview)
@@ -372,8 +383,7 @@ def cycle(out, inbox, graphs, backend, playbooks, process, bridge=None, send=Fal
             mode = control.current(out)
     if mode != "run":   # "stop", or "busy" (the state is in use by another run): nothing is decided, posted or run in this cycle
         r["mode"], r["waiting"] = mode, 0
-        _log(out, {"step": "cycle", "report": r})
-        return r
+        return finish()
     if send:   # a route turned on is baselined before this cycle posts anything; a route turned off forgets what came meanwhile
         try:
             push.begin_cycle(out)
@@ -597,5 +607,12 @@ def cycle(out, inbox, graphs, backend, playbooks, process, bridge=None, send=Fal
     stuck = fulltext.failures()
     if stuck:   # a full text that could not be deleted is still on the disk: it is shown, not only written to warnings.jsonl
         r["full_text_delete_failed"] = stuck
-    _log(out, {"step": "cycle", "report": r})
-    return r
+    finished = fixed_now or datetime.now()
+    if real and send and finished.hour >= 17:
+        from . import overview
+        try:
+            overview.save_evening(out, finished, r)
+        except (ValueError, OSError, TypeError, KeyError, AttributeError) as e:
+            _log(out, {"step": "evening", "error": type(e).__name__})
+            r["evening"] = "作成できませんでした。kimeru evening で確認してください。"
+    return finish()

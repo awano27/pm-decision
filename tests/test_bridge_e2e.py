@@ -80,6 +80,16 @@ class TestBridgeE2E(unittest.TestCase):
         self.assertIn("R:延期 278 金", read["timeline"])
         self.assertEqual(notify.fresh_work(read), [("278", ("完了", "278", 2), "完了 278 2"), ("278", ("延期", "278", "金"), "延期 278 金")])
 
+    def test_review_card_binds_only_answer_review_commands(self):
+        bridge = notify.PowerShellBridge(script=FAKE)
+        bridge.post("[kimeru 回答候補 #278 0123456789abcdef]\n質問「復旧はいつ？」", True)
+        self.reply("回答　２７８")
+        self.reply("別件 279")
+        read = bridge.read()
+        self.assertIn("R:別件 279", read["timeline"])
+        self.assertEqual(notify.fresh_candidate_replies(read), {("278", "0123456789abcdef"): "回答"})
+        self.assertEqual(notify.fresh_replies(read), [])
+
     def test_notify_reply_approvals(self):
         bridge = notify.PowerShellBridge(script=FAKE)
         ids = notify.notify(self.out, bridge, send=True)

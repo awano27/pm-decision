@@ -1,0 +1,11 @@
+# The workflows pin their actions to a commit; this proposes the next one, all in a single pull request a month.
+# The product has no dependencies, so there is nothing else to watch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

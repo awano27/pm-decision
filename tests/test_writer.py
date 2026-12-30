@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from kimeru import config, fsutil, graph, memory, notify, plan, writer
+from kimeru import config, fsutil, graph, memory, notify, plan, writer, report
 from kimeru.backends import ReplayBackend, StubBackend
 from kimeru import cli
 from kimeru.cli import process
@@ -1586,6 +1586,57 @@ class TestWriterPrecedentText(unittest.TestCase):
         self.assertNotIn("来週火曜", alone)
         self.assertEqual(files[("1", "1")], files[("1", "0")])   # the text lines are read only: the state files are the same bytes
         self.assertIn("approvals.json", files[("1", "1")])
+
+
+class TestMemoPrevious(unittest.TestCase):
+    """memo.previous (writer_precedent_text=1): what the PM answered last time, asked for only when an approved reply of the same case is
+    in the request, checked against the material and that reply, and shown in the post, 詳細 N and the report."""
+
+    OWN = ["・10/9 #12 OK: 佐藤さん: 仕様変更の可否", "　返信: 10/14 に完了する見込みです"]
+    SIMILAR = [memory.SIMILAR_HEAD, "・10/3 #8 OK: （別の相手）（似た点: QA）", "　返信: 10/20 に終わります"]
+    PREVIOUS = "前回（10/9）は 10/14 完了見込みと回答。変更がないか確認"
+
+    def run_apply(self, precedent, memo, text="1", reply="確認して返信します。"):
+        spy, res = PromptSpy([{"a1": reply, "memo": memo}]), reply_res()
+        with mock.patch.dict(os.environ, {"KIMERU_WRITER_PRECEDENT": "1", "KIMERU_WRITER_PRECEDENT_TEXT": text}):
+            writer.apply(res, REDRAFT_EVENT, spy, precedent=precedent)
+        return spy.prompts[0], res
+
+    def test_it_is_asked_for_and_kept_when_the_case_has_an_approved_reply(self):
+        prompt, res = self.run_apply(self.OWN, {"next": "進捗を確認する", "previous": self.PREVIOUS})
+        self.assertIn(writer.PREVIOUS_ASK, prompt)
+        self.assertIn('"previous": ""', prompt.rpartition("出力形式:")[2])
+        self.assertEqual(res["memo"], {"next": "進捗を確認する", "previous": self.PREVIOUS})
+        self.assertNotIn("memo_unverified", res)
+
+    def test_it_is_neither_asked_for_nor_kept_without_an_approved_reply_of_the_same_case(self):
+        for precedent, text in ((self.OWN, "0"), (self.OWN[:1], "1"), (self.OWN[:1] + self.SIMILAR, "1"), (self.SIMILAR, "1")):
+            with self.subTest(precedent=precedent, text=text):
+                prompt, res = self.run_apply(precedent, {"next": "進捗を確認する", "previous": self.PREVIOUS}, text)
+                self.assertNotIn(writer.PREVIOUS_ASK, prompt)
+                self.assertNotIn('"previous"', prompt)
+                self.assertNotIn("previous", res["memo"])
+
+    def test_a_date_neither_the_material_nor_the_own_reply_has_is_flagged(self):
+        _, res = self.run_apply(self.OWN + self.SIMILAR, {"previous": "前回（10/9）は 10/20 に終わると回答"})
+        self.assertEqual(res["memo_unverified"], ["10/20"])   # only the other person's item says 10/20
+
+    def test_the_earlier_reply_clears_no_date_outside_previous(self):
+        _, res = self.run_apply(self.OWN, {"next": "10/14 に完了と伝える", "previous": self.PREVIOUS}, reply="10/14 に完了します。")
+        self.assertEqual(res["memo_unverified"], ["10/14"])
+        self.assertEqual(res["actions"][0]["unverified"], ["10/14"])
+
+    def test_it_is_shown_in_the_post_the_detail_and_the_report_and_adds_nothing_when_absent(self):
+        _, res = self.run_apply(self.OWN, {"next": "進捗を確認する", "previous": self.PREVIOUS})
+        rec = dict(res, event_kind="teams.chat", event=REDRAFT_EVENT)
+        without = dict(rec, memo={"next": "進捗を確認する"})
+        line = "前回の回答: " + self.PREVIOUS
+        self.assertEqual([l for l in notify.format_post(3, rec).split("\n") if l != line], notify.format_post(3, without).split("\n"))
+        self.assertIn("・" + line, notify.format_detail(3, rec))
+        self.assertNotIn("前回の回答", notify.format_detail(3, without))
+        flow = lambda r: report._flow([], "3", {"record": r, "status": "pending"}, {}, [], "")
+        self.assertIn("前回の回答", flow(rec))
+        self.assertNotIn("前回の回答", flow(without))
 
 
 class TestWriterContext(unittest.TestCase):

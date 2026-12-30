@@ -180,6 +180,8 @@ def run_group(a, label, pairs, be, graphs, pbs, picked):
             if a.show and res.get("memo"):
                 m = res["memo"]
                 print(f"[{x['id']}] メモ: 要点={m.get('summary', '')} / 不足={m.get('missing', [])} / 選択肢={m.get('options', [])} / 次={m.get('next', '')}"
+                      f"{' / 前回の回答=' + m['previous'] if m.get('previous') else ''}"
+                      f"{' / ⚠ ' + ', '.join(res['memo_unverified']) if res.get('memo_unverified') else ''}"
                       f"{' / 聞き返し=' + m['ask_back'] if m.get('ask_back') else ''}")
             if res.get("memo"):
                 mm = res["memo"]

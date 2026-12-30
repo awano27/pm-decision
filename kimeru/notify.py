@@ -587,6 +587,8 @@ def format_post(n, rec, full=None, marks=None, precedent=None, promise=None, rel
         arrow = "→ " + _clip(proposal, 100)
     lines.append(arrow + (f" {precedent}" if precedent else "") + (f" {promise}" if promise else "")
                  + (f" {related}" if related else ""))   # R16 / R18 / R19: they end the arrow line; no line is added
+    if memo.get("previous"):   # only with writer_precedent_text=1: what the PM answered last time, before deciding again
+        lines.append("前回の回答: " + _clip(memo["previous"], 160))   # whole: what to check now is at its end
     why = _why_post(rec)   # R11 / T7: one line more, after the arrow line (it replaces nothing)
     if why:
         lines.append(why)
@@ -733,10 +735,12 @@ def format_detail(n, rec, full=None, precedent=None, promise=None, similar=None,
     show_summary = memo.get("summary")
     if assessed and show_summary and f"推奨案: {show_summary}" in lines:
         show_summary = None
-    if memo and (not assessed or show_summary or memo.get("options") or rec.get("memo_unverified")):
+    if memo and (not assessed or show_summary or memo.get("options") or memo.get("previous") or rec.get("memo_unverified")):
         lines.append(f"{writer_mod.writer_label(rec)} のメモ:")
         if show_summary:
             lines.append(f"・要点: {show_summary}")
+        if memo.get("previous"):
+            lines.append(f"・前回の回答: {memo['previous']}")
         if memo.get("missing") and not assessed:
             lines.append("・足りない情報: " + " / ".join(memo["missing"]))
         if memo.get("options"):

@@ -99,10 +99,17 @@ def event_material(event, cut=True):
     return out
 
 
+# 十分 is "enough" unless what is around it makes it ten minutes (十分後, 約十分, 三時十分); 二十分 and 数十分 are always minutes.
+# 十分間に合う, 十分前向き and 十分後悔 are "enough" too.
+ENOUGH = (
+    r"(?:(?<=不)十分|"
+    r"(?<![一二三四五六七八九十百数何])(?<![0-9０-９一二三四五六七八九十]時)(?:(?<!約)(?<!あと)(?<!残り)十分|十分(?=[にな]))"
+    r"(?!間(?!に合|違)|後(?!悔)|前(?!向|進)|以|程度|ほど|くらい|ぐらい|おき|ごと|刻|単位|遅|延長|短縮|休憩|待|お待|かか|かけ|"
+    r"で(?:終|済|着|戻|直|完了)))")
 TOKENS = re.compile(
     r"\d{1,2}[/月]\d{1,2}日?|\d{1,2}:\d{2}|#\d+|@\S+|[A-Z][A-Z0-9]{1,9}-\d+|Sev\s?\d|"
     r"\d+(?:\.\d+)?\s*(?:%|営業日|週間|時間|か月|ヶ月|カ月|件|日|人|円|万|回|個|名|分|台|秒|時)|"
-    r"[一二三四五六七八九十]+\s*(?:営業日|週間|時間|件|日|人|円|万|回|個|名|分|台)|"
+    r"(?!" + ENOUGH + r")[一二三四五六七八九十]+\s*(?:営業日|週間|時間|件|日|人|円|万|回|個|名|分|台)|"
     r"[月火水木金土日]曜日?|(?:明後日|明日|本日|今日|再来週|来週|今週|来月|今月|月末|週明け|今夜|今朝)|"
     r"(?:[一-龠ァ-ヶ][一-龠ァ-ヶA-Za-z]{0,7})さん|"
     r"(?:[一-龠ァ-ヶ][一-龠ァ-ヶーA-Za-z]{0,7})(?:様|殿|部長|課長|係長|主任|マネージャー|リーダー)")   # ー only here: さん keeps its old reach
@@ -723,12 +730,12 @@ def _canon(s):
     for en, ja in (("minutes?|mins?", "分"), ("hours?|hrs?", "時間"), ("seconds?|secs?", "秒"), ("weeks?", "週間"), ("days?", "日")):
         s = re.sub(rf"(\d+)\s*(?:{en})(?![A-Za-z])", lambda m, ja=ja: m.group(1) + ja, s, flags=re.I)   # 10 minutes == 10分
     s = re.sub(r"([一二三四五六七八九])(?=\s*(?:営業日|週間|時間|件|日|人|円|万|回|個|名|分|台))", lambda m: KANJI_DIGIT[m.group(1)], s)
-    s = re.sub(r"十(?=\s*(?:営業日|週間|時間|件|日|人|円|万|回|個|名|分|台))", "10", s)
+    s = re.sub(r"(?!" + ENOUGH + r")十(?=\s*(?:営業日|週間|時間|件|日|人|円|万|回|個|名|分|台))", "10", s)
     return re.sub(r"\s+", "", s)
 
 
 def _covered(token, mat):
-    c = _canon(token)
+    c = "10分" if token == "十分" else _canon(token)   # a token that got here is ten minutes; alone it would read as "enough"
     if re.fullmatch(r"\d{1,2}日", c):   # a bare day: any date ending in it (10/15) or the same day
         n = c[:-1]
         return bool(re.search(rf"(?<!\d){n}日|/{n}(?!\d)", mat))

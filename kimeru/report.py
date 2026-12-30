@@ -427,6 +427,7 @@ def _flow(log, number, item, kinds, executions, mode):
     missing = "".join(f"<li>{_e(m)}</li>" for m in memo.get("missing") or [])
     parts.append(f"<li><h3>根拠<span>{'台本の要点と簡易ルールの経路（AI ではない）' if mode == 'try' else 'kimeru が読み取ったこと'}</span></h3>"
                  + (f"<p>{_e(memo['summary'])}</p>" if memo.get("summary") else "")
+                 + (f"<p><b>前回の回答</b>: {_e(memo['previous'])}</p>" if memo.get("previous") else "")
                  + f"<div class='path'>{chips}</div>"
                  + _suitability(record)
                  + (f"<p><b>足りない情報</b></p><ul>{missing}</ul>" if missing else "")

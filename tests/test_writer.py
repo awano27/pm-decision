@@ -697,6 +697,28 @@ class TestQualityFlags(unittest.TestCase):
 class TestTitledNamesAndDoneClaims(unittest.TestCase):
     """K04: a name with a courtesy title or a role is checked like one with さん, and a done-claim the material lacks is a claim flag."""
 
+    def test_juubun_meaning_enough_is_not_ten_minutes(self):
+        for text in ("それで十分です。", "十分に確認します。", "十分な時間を取ります。", "説明が不十分でした。", "十分間に合います。",
+                     "十分前向きに検討します。", "あと十分に検討します。", "これで十分できます。", "準備は十分、進めます。"):
+            self.assertEqual(writer.unverified(text, "確認をお願いします"), [], text)
+
+    def test_juubun_meaning_ten_minutes_is_still_checked(self):
+        for text in ("十分後に始めます。", "十分間止めます。", "開始の十分前に集合します。", "十分以内に返します。", "十分ほどかかります。",
+                     "約十分です。", "あと十分です。", "残り十分です。", "三時十分に始めます。", "十分で終わります。",
+                     "十分遅れます。", "数十分かかります。"):
+            self.assertEqual(writer.unverified(text, "確認をお願いします"), ["十分"], text)
+            self.assertEqual(writer.unverified(text, "10分の予定です"), [], text)   # the same length, other form
+            self.assertEqual(writer.unverified(text, "約十分の予定です"), [], text)
+        self.assertEqual(writer.unverified("15時十分に始めます。", "確認をお願いします"), ["15時", "十分"])
+        for tok in ("二十分", "三十分"):
+            self.assertEqual(writer.unverified(tok + "後に始めます。", "確認をお願いします"), [tok])
+
+    def test_enough_in_the_material_does_not_cover_ten_minutes_in_a_draft(self):
+        for text in ("10分後に始めます。", "十分後に始めます。"):
+            self.assertEqual(len(writer.unverified(text, "十分に確認してください")), 1, text)
+            self.assertEqual(len(writer.unverified(text, "それで十分です")), 1, text)
+        self.assertEqual(writer.unverified("10分後に始めます。", "開始は十分後です"), [])
+
     def test_a_titled_name_the_material_lacks_is_unverified(self):
         for text, tok in (("山田様に確認します。", "山田様"), ("鈴木部長に共有します。", "鈴木部長"), ("田中課長から連絡します。", "田中課長"),
                           ("高橋係長へ回します。", "高橋係長"), ("伊藤主任が見ます。", "伊藤主任"), ("渡辺殿へ送ります。", "渡辺殿"),

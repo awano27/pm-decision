@@ -1,6 +1,17 @@
 # 変更履歴
 
-## 未リリース
+## 1.5.0（2026-12-31）
+
+v1.4.0 のあとの追加と修正をまとめた版です。主な追加は、ブラウザだけで使える返信チェックと決定の記録（`Kimeru.html`）、案件一覧・稼働状況・催促・日報などの業務の画面とコマンド、Kev / Jev を使うときの「AI 判断適性」です。
+
+更新の前に確かめてほしい、既定で動く変更は次の 4 つです。
+
+1. この PC の Kev は鍵を持つものだけが呼べます。新しい `start-kev.cmd` で起動した Kev は古い kimeru から呼べないので、Kev と kimeru を一緒に更新してください。
+2. Kev / Jev では、1 件につき通常 2 回の問い合わせが増え、情報が足りない件は人の確認に回ります。確認待ちが増えることがあります。
+3. 朝のまとめは、緊急と記録された案件を件数の上限なしで先頭に出します。
+4. 件数の数え方をそろえたので、demo・report.html・digest の「人の確認」「規則で決めた件」の数が前の版と変わることがあります。
+
+Teams の実機、スマホへの通知、実データでの判断精度は、この版でも確認していません（[評価の状態](https://github.com/awano27/pm-decision/blob/main/docs/evaluation.md)）。
 
 - **AI 判断適性（1〜5）を採点する専用の評価を足した（製品の動きは変えない）。** 架空の 50 件に決めた期待値と、保存済みの返答を `eval/ai_suitability_eval.py` で比べる。人へ回すべき件を AI 側へ通した割合、AI で足りる件を人へ回した割合、「情報が揃っているか」の二択と 1〜5 の一致度を、分母と欠けた返答の数を添えて出す。モデルは呼ばない。ラベルは AI が作ったもので人の確認前、実際の Jev・Kev での測定もまだ。手順は `eval/ai_suitability.md`、テストは `tests/test_ai_suitability_eval.py`。
 - **「十分」（足りている）を「10 分」と読まないようにした（既定で動く）。** 「それで十分です」「十分に確認します」「不十分」に ⚠ が付いていた。いまは「十分後」「約十分」「三時十分」のように、前後の語で時間と分かるときだけ数値として照合する（「二十分」「数十分」は今までどおり）。材料の「十分に確認」が下書きの「10分」の根拠として通っていた見逃しも直した。「時間は十分です」のように両方に読める文は「足りている」と読む。言い直しの指示の好みを覚える機能も同じ規則を使うので、「十分」を含む短い指示も数えるようになる。テスト: `tests/test_writer.py`。
@@ -35,10 +46,25 @@
 
 - **単体 HTML の返信チェックと翌日の再開を改善。** 条件と作業の日時を分け、複数の提出物を照合します。指摘した一文を差し替え、修正前の文と比較できます。引き受けた連絡を記録し、選んだ下書きだけを JSON に含められます。確認中の案件を一覧の先頭から開き、結論を変えずに経過を追記できます。[操作と保存範囲](docs/offline.md)
 
+- **ブラウザだけで使える返信チェックと決定の記録を足した（`Kimeru.html`）。** 受信文と返信案を貼ると、日時の取り違えや意図しない確約を規則で示す。決定の前提を記録し、新しい情報が来たときに見直せる。下書き・送信・作業・回答待ちの状態は分けて持つ。保存した HTML を直接開いて使い、外部への接続もモデルの呼び出しもしない。記録はタブの中だけに置き、残すときは JSON か Markdown に書き出す。CLI の記録とは共有しない。テスト: `tests/test_offline.py`、`tests/test_reply_check.py`、`tests/test_premise_check.py`。[使い方](docs/offline.md)
+- **作業が終わった後も決定の前提を見直せるようにした（`project NAME --case N --review-until 日付`）。** 指定しなければ、作業の完了で照合を終える。
+- **`report.html` を案件一覧として使えるようにした。** プロジェクト・担当者・状態・キーワードで絞り込み、期限順に並べ、履歴の確認と返信案のコピーができる。絞り込みで隠した内容もファイルには残る。日付は Windows の言語設定によらず日本語で出す。テスト: `tests/test_dashboard.py`。
+- **プロジェクトごとの記録と引き継ぎのコマンドを足した。** `project`（決定・理由・制約・前提の本人メモ）、`changes`（前提の変更候補）、`meeting`（会議前のまとめ）、`workload`（担当と期限の偏り）、`handover`（引き継ぎ。`--write` で Markdown）。本人メモは `out/project-notes.json` に残る。テスト: `tests/test_project_memory.py`、`tests/test_planning.py`。
+- **稼働状況・催促・振り返りのコマンドを足した。** `health`（最終正常時刻と未処理）、`followup`（回答待ちと催促の下書き。`promises=1`）、`risks`（複数の情報源にまたがるリスク候補）、`evening`（実績と日報案）、`impact`（当月の件数・待ち時間・作業時間）、`preferences`（履歴から出す確認の習慣。本人が採用したものだけ助言に出る）。どれも相手への送信はせず、判断と承認の条件も変えない。`daily` は稼働状況を `out/health.json` に残し、`--send` で 17 時以降に動いたときは `out/evening.txt` を作る。同じ処理の異常が 3 回続くと、PC 通知が有効なら一度知らせる。テスト: `tests/test_health.py`、`tests/test_pm_workflow.py`、`tests/test_followup_reminders.py`、`tests/test_impact.py`、`tests/test_guidance.py`。
+- **運転の停止を別のプロセスで見張れるようにした（`watchdog`）。** 更新が途絶えると終了コードか PC 通知で知らせる。`daily --restart-on-error` を付けた運転は、待機中に異常終了したときだけ 1 回再起動する（付けなければ再起動しない）。同じ記録先での `daily` の同時実行は拒否する。テスト: `tests/test_watchdog.py`。
+- **判断の品質を前後で比べる `quality` を足した。** 記録済みの正誤か、同じ入力での 2 つの結果を比べる。モデルは呼ばない。テスト: `tests/test_quality.py`。
+- **聞き返しの回答待ちを、送信を確かめてから始めるようにした（`promises=1` のとき。動きが変わる）。** これまでは承認した時点で回答待ちにしていた。いまは kimeru からの送信が成功したとき、または本人が `済 N`・`送った N` で確かめたときに始める。返事は、質問の対象に合う時刻か、明示した案の選択が 1 件に決まるときだけ自動で結び付ける。判断が要る返事は「回答候補」として自分とのチャットに出し、`回答 N` か `別件 N` で答える（質問と受信文の抜粋を 100 字まで含む）。テスト: `tests/test_answer_matching.py`、`tests/test_answer_candidates.py`、`tests/test_waiting_on.py`。
+- **朝のまとめで、緊急の案件を必ず先頭に出すようにした（既定で動く）。** 緊急と記録された案件は、件数の上限や「変化なし」の折り畳みで隠れない。残りは期限超過を優先して並べる。進捗の記録があれば、確認待ち・承認済みで未完了・進捗未記録の件数を分けて出す。テスト: `tests/test_pm_priority.py`、`tests/test_brief_overview.py`。
+- **Kev / Jev を使うとき、AI だけで判断してよい件かを 1〜5 で評価するようにした（AI 判断適性。既定で動く）。** 必要な現場の情報がそろっているかを先に問い、足りない・確信度が 0.70 未満・本文が省略されている・評価できない件は人の確認に回す。評価が高くても承認は省略しない。人に回しても緊急の通知は残る。問い合わせは対象の 1 件につき通常 2 回増える。CLM と簡易判定（stub）、記録だけの件には行わない。実モデルでの精度は測っていない。テスト: `tests/test_ai_suitability.py` ほか。
+- **更新から当日の運転までを 1 つのコマンドで始められるようにした（`run-kimeru-today.cmd`、更新 ZIP 用の `run-review-day.cmd`・`verify-update.cmd`）。** 更新の照合、この PC の Kev の確認、二重起動の確認をしてから始める。自分とのチャットへ実際に投稿する。テストは模擬の通信とタスク操作によるもので、実機では未確認。テスト: `tests/test_start_kimeru_day.py`。[手順](docs/kimeru-one-command.md)
+- **README を作り直し、返信チェックの例と案件一覧の画面を載せた。**
 - **full_text.json を読む側が、書き手の置き換えの瞬間に「無い」と答えなくなった。**Windows では置き換えの途中、古い複製が消えて新しい複製がまだ結ばれていない一瞬に、ファイル名が存在しない。読み手（`fulltext.load`）はこれを「何も残っていない」（None）と答えていた（CI の Windows 3.10 で 1 回、2663 件中この 1 件だけが落ちた）。書き手が `full_text.lock` を持つ間は待ち、鍵が無ければもう一度だけ読み直してから「無い」と答える。鍵も無くファイルも無い普通の場合の時間は変わらない。合わせて CI（`.github/workflows/ci.yml`）に読み取り専用の権限・時間上限・同じ PR の古い実行の取り消しを入れた。テスト: `tests/test_fix13.py`。
 - **この PC の Kev を、鍵を持つものだけが呼べるようにした。既定の動きが変わる。**何が起きていたか: Kev（`kev.serve`）は既定で鍵が無く、CORS ですべてのサイトを許すので、この PC のほかのプロセスや Web ページから呼べた（1 件で CPU を最大 300 秒使い、判断を詰まらせられた）。直したこと: `start-kev.cmd` が Windows のユーザーごとに鍵（`%LOCALAPPDATA%\kev\api-key`）を 1 回作って Kev に渡し、Kev は鍵の無い要求を 401 で断る。kimeru は `KEV_API_KEY` が無いとき、このファイルの鍵を、この PC の Kev にだけ送る（設定 `kev_key_file` で場所を変えられる。この PC 以外の Kev には送らない）。`diagnose` と `tools\` の Kev の確認（`check.ps1` の T14、`check-update.ps1` の U7、`setup-managed.ps1`、`prepare-bundle.ps1`、`build-kev-bundle.ps1`）も鍵を送る。変わること: 新しい `start-kev.cmd` で起動した Kev は、古い kimeru からは呼べない（kimeru も同じ版にする）。テスト: `tests/test_kev_hardening.py`。
 - **Kev の持ち込み用フォルダの中身を固定し、起動のたびに `head.pt` を照合するようにした。**何が起きていたか: torch 2.8 の `torch.load(weights_only=True)` には、細工したファイルで任意のコードを実行できる脆弱性（CVE-2026-24747、2.10.0 で修正）があり、Kev は起動のたびに `head.pt` をこの方法で読む。`head.pt` は Hugging Face の個人のリポジトリから、版もハッシュも固定せずに取得していた。直したこと: `tools\kev-bundle\pins.json` に、上流の Kev のコミット、torch の版（2.13.0）、モデル 2 つの版と全ファイルの SHA-256 を固定した（値は Hugging Face の記録と照合済み）。`kev-models.py` が固定した版で取得して照合し、`start-kev.cmd` は起動の前に `head.pt` を照合する（違うか、一覧に無い pickle・コードのファイルがあれば起動しない）。土台のモデルは Hugging Face の置き場の形（`hf\`）で `head.pt` が指す版に置くので、`head.pt` を書き換える `localize.py` は無くした。aiohttp・filelock・certifi・setuptools も既知の脆弱性を直した版以上にした。torch 2.13 は、評価用の 20 件（38 問）で torch 2.8 と同じ答えを返した（数値の差は最大 0.0066）。以前の形のフォルダは、`build-kev-bundle.cmd` の再実行で新しい形に移る（土台のモデルは取得し直さない）。`make-bundle.ps1` は、照合の通らない Kev のフォルダを持ち込みに入れない。
 - **持ち込むファイルに SHA-256 の一覧を付け、管理された PC で照合できるようにした。**`tools\make-bundle.ps1` は kimeru・kimeru\.python・kev・az に、`tools\release.ps1` は更新 zip に `SHA256SUMS` を入れる。`tools\sha256sums.ps1 -Check <フォルダ>` が、違うファイル・無いファイル・一覧に無いコードのファイルを示し、一覧の指紋を表示する。更新 zip の SHA-256 は `tools\ship.ps1` がタグに書き、`release.yml` が GitHub Release の本文に載せる（`tools\sha256sums.ps1 -Zip <zip> -Sha256 <値>` で照合）。
+- `tools\check.ps1` の T24 が、候補のチャットが 1 件だけのときに 0 件と数えていたのを直した（Windows PowerShell 5.1）。
+- リリースの確認（`tools/ship.py`）が見る README の版を、作り直しで無くなったバッジから `--version` の例文に変えた。版の書かれた場所がそろっていることをテストで確かめる。テスト: `tests/test_ship.py`。
+- CI とリリースの GitHub Actions をコミットで固定し、更新を Dependabot で追うようにした（製品の動きは変えない）。
 
 ## 1.4.0（2026-10-29）
 

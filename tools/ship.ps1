@@ -3,7 +3,7 @@
   The release pipeline: prepare the version commit, then tag, publish and build the update zip.
 .DESCRIPTION
   1. ship.ps1 -Version 1.4.0 -Step prepare
-       Sets the version (pyproject, package, README badge) and turns the unreleased CHANGELOG heading into
+       Sets the version (pyproject, package, README) and turns the unreleased CHANGELOG heading into
        '## 1.4.0（today）'. Write the summary paragraph, commit 'Release 1.4.0' and merge it to main.
   2. ship.ps1 -Version 1.4.0            (-Step publish, the default)
        On a clean main that matches origin/main: tools\ship.py check, the unit tests and graph validation, then the

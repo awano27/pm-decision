@@ -36,8 +36,8 @@ class TestShip(unittest.TestCase):
         (self.root / "kimeru").mkdir()
         (self.root / "pyproject.toml").write_text('[project]\nname = "kimeru"\nversion = "1.3.0"\n', encoding="utf-8")
         (self.root / "kimeru" / "__init__.py").write_text('"""kimeru."""\n__version__ = "1.3.0"\n', encoding="utf-8")
-        # the README badge was left at v1.2 in the 1.3.0 release: the bump has to fix it too
-        (self.root / "README.md").write_text('<img src="https://img.shields.io/badge/status-v1.2%20%C2%B7%20x">\n', encoding="utf-8")
+        # the README may lag behind (it did in the 1.3.0 release): the bump has to fix it too
+        (self.root / "README.md").write_text("`python -m kimeru --version`（`kimeru 1.2.0 (abc1234)` の 1 行）\n", encoding="utf-8")
         (self.root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
 
     def text(self, name):
@@ -47,7 +47,7 @@ class TestShip(unittest.TestCase):
         ship.bump(self.root, "1.4.0", "2026-11-01")
         self.assertIn('version = "1.4.0"', self.text("pyproject.toml"))
         self.assertIn('__version__ = "1.4.0"', self.text("kimeru/__init__.py"))
-        self.assertIn("status-v1.4%20", self.text("README.md"))
+        self.assertIn("`kimeru 1.4.0 (abc1234)`", self.text("README.md"))
         self.assertNotIn("未リリース", self.text("CHANGELOG.md"))
         self.assertEqual(ship.check(self.root, "1.4.0"), ["CHANGELOG.md: the 1.4.0 section needs a summary paragraph before the entries"])
 
@@ -75,9 +75,18 @@ class TestShip(unittest.TestCase):
     def test_cli_rejects_a_tag_that_is_not_a_version(self):
         self.assertEqual(ship.main(["check", "vnext", "--root", str(self.root)]), 1)
 
+    def test_every_place_in_this_repo_carries_the_same_version(self):
+        # a rewritten README without its version would otherwise be noticed only when the next release is prepared
+        found = {}
+        for name, pattern, _ in ship.PLACES:
+            m = pattern.search((ROOT / name).read_text(encoding="utf-8"))
+            self.assertIsNotNone(m, name)
+            found[name] = m.group(1)
+        self.assertEqual(len(set(found.values())), 1, found)
+
     def test_the_released_versions_in_this_repo_have_notes(self):
         log = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        for version in ("1.1.0", "1.2.0", "1.3.0"):
+        for version in ("1.1.0", "1.2.0", "1.3.0", "1.4.0"):
             self.assertTrue(ship.section(log, version).strip(), version)
 
 

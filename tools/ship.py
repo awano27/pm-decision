@@ -1,6 +1,6 @@
 """Release steps that used to be done by hand (see the "Release 1.x.0" commits).
 
-  python tools/ship.py bump 1.4.0 [--date 2026-11-01]   version in pyproject, package, README badge; CHANGELOG heading
+  python tools/ship.py bump 1.4.0 [--date 2026-11-01]   version in pyproject, package, README; CHANGELOG heading
   python tools/ship.py check 1.4.0                      every place agrees and the CHANGELOG section has a summary
   python tools/ship.py notes 1.4.0 --out notes.md       the CHANGELOG section body, for the GitHub Release
 
@@ -20,7 +20,7 @@ VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 PLACES = (
     ("pyproject.toml", re.compile(r'^version = "([^"]+)"', re.M), lambda v: v),
     ("kimeru/__init__.py", re.compile(r'^__version__ = "([^"]+)"', re.M), lambda v: v),
-    ("README.md", re.compile(r"badge/status-v([0-9.]+)%20"), lambda v: ".".join(v.split(".")[:2])),
+    ("README.md", re.compile(r"`kimeru ([0-9.]+) \(abc1234\)`"), lambda v: v),   # the example output of --version
 )
 
 

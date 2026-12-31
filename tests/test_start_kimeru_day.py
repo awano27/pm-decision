@@ -84,7 +84,11 @@ class PowerShellFixture(unittest.TestCase):
         self.launcher_root = self.base / "launcher folder"
         (self.launcher_root / "tools").mkdir(parents=True)
         self.script = self.launcher_root / "tools" / SCRIPT.name
-        shutil.copy2(SCRIPT, self.script)
+        # The day lock is one per Windows sign-in: a day run or another test run on this PC would stop these tests.
+        # Only the copy under test gets a name of its own.
+        source, lock = SCRIPT.read_bytes(), b"'Local\\Kimeru.Day'"
+        self.assertEqual(source.count(lock), 1)
+        self.script.write_bytes(source.replace(lock, f"'Local\\Kimeru.Day.{self.base.name}'".encode("ascii")))
 
     def environment(self, *, key=False):
         env = {k: v for k, v in os.environ.items() if k.upper() in KEEP_ENV}
